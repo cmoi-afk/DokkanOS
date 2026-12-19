@@ -1,6 +1,11 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),{parseHTML}=require('linkedom');
 const {document,window}=parseHTML(fs.readFileSync('index.html','utf8')),saved=new Map();window.HTMLElement.prototype.scrollIntoView=function(){};
-const context={console,window,document,performance,URL,navigator:{onLine:true},localStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,String(v))},fetch:async path=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path,'utf8'))}),alert:m=>{throw Error(m)},confirm:()=>true,setTimeout,clearTimeout,Date,location:{reload(){}}};vm.createContext(context);
+// Exercise the November edition during its actual opening window.
+class BurstDate extends Date {
+  static now() { return Date.parse('2026-11-12T12:00:00+01:00'); }
+  constructor(...args) { super(...(args.length ? args : [BurstDate.now()])); }
+}
+const context={console,window,document,performance,URL,navigator:{onLine:true},localStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,String(v))},fetch:async path=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path,'utf8'))}),alert:m=>{throw Error(m)},confirm:()=>true,setTimeout,clearTimeout,Date:BurstDate,location:{reload(){}}};vm.createContext(context);
 for(const f of ['team-engine.js','app.js','event-model.js','team-search.js','teams.js','catalog-model.js','catalogue.js','battlefield-model.js','battlefield.js','teams-ui.js'])vm.runInContext(fs.readFileSync(f,'utf8').split('boot().catch(')[0],context);
 const run=s=>vm.runInContext(s,context);
 

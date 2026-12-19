@@ -1,0 +1,25 @@
+name: Check GLOBAL snapshot for December
+on:
+  push:
+    branches: [review/data-20261219]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify prepared data against the previous release
+        run: |
+          git bundle verify review-data.bundle
+          git fetch ./review-data.bundle refs/heads/data/global-20261219
+          test "$(git rev-parse FETCH_HEAD)" = ecdf3883d8ba4ec53e35f07d3b6297e610af419a
+          git checkout --detach ecdf3883d8ba4ec53e35f07d3b6297e610af419a
+          node tools/test_catalogue_data.cjs
+          node tools/test_data_download.cjs
+          node tools/test_events.cjs
+          node tools/test_frontier.cjs
+          node tools/test_sw.cjs
+          git push origin HEAD:refs/heads/data/global-20261219

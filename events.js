@@ -16,7 +16,7 @@ function eventAllProgress(){const state={...eventProgress};for(const e of teamEv
 const eventStatusLabels={active:'En cours',permanent:'Permanent',closed:'Fermé / à son retour',upcoming:'À venir',unknown:'Disponibilité à vérifier'};
 function eventRewardText(m){const items=EM.rewards(m);return items.length?items.map(r=>r.amount.toLocaleString('fr-FR')+' × '+r.name).join(' · '):'Récompense non renseignée';}
 function eventDate(value,precision){const n=Date.parse(value);return Number.isFinite(n)?new Date(n).toLocaleString('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'numeric',...(precision==='day'?{}:{hour:'2-digit',minute:'2-digit'})}):'';}
-function eventRequirementText(r){if(r.kind==='category')return `${r.count} carte(s) ${r.value}`;if(r.kind==='types')return `${r.count} types différents`;if(r.kind==='allowedCards')return 'Uniquement les cartes autorisées pour ce niveau';if(r.kind==='excludeRarity')return 'Sans '+r.value;return `${r.count||1} carte(s) ${r.value||r.kind}`;}
+function eventRequirementText(r){if(r.kind==='category')return `${r.count} carte(s) ${r.value}`;if(r.kind==='types')return `${r.count} types différents`;if(r.kind==='allowedCards')return 'Uniquement les cartes autorisées pour ce niveau';if(r.kind==='excludeRarity')return 'Sans '+r.value;return `${r.count||1} carte(s) ${r.requiredClass?r.requiredClass+' ':''}${r.value||r.kind}`;}
 const eventTabs=[['available','En jeu'],['upcoming','À venir'],['closed','Historique'],['unknown','À vérifier']];
 function eventCatalogCard(e,state,index){
  const status=EM.status(e),missions=status==='closed'?e.missions:e.missions.filter(m=>EM.missionAvailable(m));

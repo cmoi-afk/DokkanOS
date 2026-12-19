@@ -1,7 +1,7 @@
 /* Applying an update is explicit while DokkanOS is open. */
 (function(){
 'use strict';
-const version='3.0.10';
+const version='3.0.11';
 let registration, latest='', message='', checking=false, applying=false;
 
 function render(){
@@ -10,7 +10,7 @@ function render(){
  const published=!!latest&&latest!==version;
  const preparing=!!registration?.installing;
  const available=!!registration?.waiting||published&&!preparing;
- panel.innerHTML='<section class="plan-card"><h3>Version '+version+'</h3><p>Données GLOBAL du 12 novembre : Trunks LR, Dokkan Frontier et 107e Bataille royale.</p>'
+ panel.innerHTML='<section class="plan-card"><h3>Version '+version+'</h3><p>Données GLOBAL du 19 décembre. Bardock LR, Red Zone Lignée diabolique et missions du 12e anniversaire.</p>'
   +(preparing?'<p>Préparation du cache hors ligne…</p>':'')
   +(available?'<p>Une mise à jour est disponible'+(latest&&latest!==version?' · '+teamEsc(latest):'')+'.</p>':'')
   +'<div class="companion-actions"><button data-release-check '+(checking||applying?'disabled':'')+'>Vérifier la version</button>'

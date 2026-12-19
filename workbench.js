@@ -51,32 +51,41 @@ function sheet(){
  const section=node('<section id="wbCardProfile" class="wb-card-profile"><h3>Ma carte en un coup d’œil</h3><div class="wb-card-kpis"><span><b>'+esc(owned?'Possédée':'À confirmer')+'</b>Box</span><span><b>'+esc(labels[p?.awakening]||'À renseigner')+'</b>Éveil réalisé</span><span><b>'+(potential===null?'?':potential+' %')+'</b>Potentiel réel</span><span><b>'+(p?.sa??'?')+'</b>Niveau ATT SP</span></div><p><b>Liens renseignés :</b> '+known.length+'/'+(c.links||[]).length+(known.length?' · moyenne des liens connus '+(known.reduce((a,b)=>a+b,0)/known.length).toFixed(1)+'/10':' · niveaux inconnus')+'</p><details><summary>Rôle et conditions de cette version</summary><p>'+esc(profile.roles.join(' · ')||'Rôle non confirmé')+'</p><p class="muted">Rôles détectés dans le kit '+esc(actual._kitLabel||'sélectionné')+'. Un rôle défensif ne garantit pas une protection avant l’attaque.</p>'+[1,2,3].map(i=>{const place=E.placementProfile(actual,i,all,teamContext());return '<p><b>Position '+i+'</b> · '+esc(place.summary.join(' '))+'</p>'+place.warnings.map(w=>'<small>'+esc(w)+'</small>').join('');}).join('')+'</details><button data-pilot="profiles" data-pilot-card="'+esc(id)+'">Renseigner cette carte en jeu</button></section>');root.querySelector('.hero')?.after(section);
  const progress=root.querySelector('[data-card-tab="progress"][aria-selected="true"]');if(progress){const content=root.querySelector('#cardSheetContent');if(content){content.prepend(node('<p class="muted">Les valeurs réelles et le rôle sont regroupés dans la fiche ci-dessus. Une valeur inconnue n’est pas supposée maximale.</p>'));const button=content.querySelector('[data-pilot="profiles"]');if(button)button.dataset.pilotCard=id;}}
 }
-function missionBatch(){
+function missionBatch(refresh=false){
  const grid=document.querySelector('#eventDetail .event-missions');
  if(!grid)return;
  const event=teamEvents.events.find(e=>e.id===eventSettings.selected);
  const allowed=M.stageMissions(event,eventSettings.stage);
  const batch=document.getElementById('wbMissionBatch');
  if(!allowed.length){batch?.remove();return;}
- if(batch){if(batch.parentElement!==grid.parentElement)grid.before(batch);return;}
- const ids=eventSettings.missions.filter(id=>allowed.some(m=>m.id===id));
- const state=eventAllProgress();
- const hasRemaining=allowed.some(m=>!state[m.id]?.done);
- const form=ids.length?`<form id="wbBatchForm">
-  <label class="team-checkbox"><input type="checkbox" name="confirmed" required> Le jeu a bien validé toutes les missions sélectionnées</label>
-  <label class="team-checkbox"><input type="checkbox" name="claimed"> Leurs récompenses ont aussi été récupérées</label>
-  <button class="primary">Valider ces ${ids.length} missions</button><p id="wbBatchStatus" role="status"></p>
- </form>`:'<p>Coche au moins une mission pour afficher la confirmation.</p>';
- grid.before(node(`<section id="wbMissionBatch" class="wb-mission-batch">
-  <h4>Valider plusieurs missions ensemble</h4>
-  <p>Sélectionne les missions avec les cases de leur titre, puis confirme celles réellement réussies en jeu.</p>
+ if(batch&&!refresh){if(batch.parentElement!==grid.parentElement)grid.before(batch);return;}
+ const wanted=new Set(eventSettings.missions);
+ const ids=allowed.filter(m=>wanted.has(m.id)).map(m=>m.id);
+ const target=EM.missionTarget(event,eventSettings.stage,ids,teamEvents.events);
+ const canBuild=event.kind!=='Pettan Battle';
+ const remaining=allowed.filter(m=>EM.missionAvailable(m)&&!eventState(m).done);
+ const mixed=EM.missionTarget(event,eventSettings.stage,remaining.map(m=>m.id),teamEvents.events).error;
+ const hint=!ids.length&&mixed?(eventSettings.stage?'Certaines missions nécessitent des équipes différentes.':'Choisis un niveau ou coche les missions d’un même combat.') : '';
+ const form=ids.length?`<details class="batch-confirm"><summary>Après le combat · Valider la sélection</summary><form id="wbBatchForm">
+  <label class="team-checkbox"><input type="checkbox" name="confirmed" required> Le jeu a validé toutes les missions cochées</label>
+  <label class="team-checkbox"><input type="checkbox" name="claimed"> Récompenses aussi récupérées</label>
+  <button class="primary">Valider la sélection</button><p id="wbBatchStatus" role="status"></p>
+ </form></details>`:'';
+ const next=node(`<section id="wbMissionBatch" class="wb-mission-batch">
+  <h4 aria-live="polite">${ids.length?ids.length+(ids.length===1?' mission sélectionnée':' missions sélectionnées'):'Choisis tes missions'}</h4>
+  ${hint?'<p class="mission-hint">'+esc(hint)+'</p>':''}
   <div class="wb-actions">
-   <button data-wb-select-missions ${hasRemaining?'':'disabled'}>Choisir toutes les missions restantes de ce niveau</button>
-   <button data-wb-clear-missions ${ids.length?'':'disabled'}>Vider la sélection</button>
+   <button data-wb-select-missions ${remaining.length?'':'disabled'}>${mixed?'Tout cocher pour le suivi':'Cocher les restantes'}</button>
+   <button data-wb-clear-missions ${ids.length?'':'disabled'}>Tout décocher</button>
   </div>
-  <p><b>${ids.length} mission(s) sélectionnée(s)</b> · la sélection est conservée entre les pages.</p>
   ${form}${eventBatchUndo?.event===event?.id?'<button data-wb-undo-missions>Annuler la dernière validation groupée</button>':''}
- </section>`));
+ </section>`);
+ if(batch)batch.replaceWith(next);else grid.before(next);
+ let bar=document.getElementById('missionTeamBar');
+ if(!canBuild||!ids.length){bar?.remove();return;}
+ if(!bar){bar=document.createElement('div');bar.id='missionTeamBar';next.after(bar);}
+ bar.innerHTML=target.error?'<span role="status">'+esc(target.error)+'</span>':
+  '<button class="primary" data-event-team="'+esc(event.id)+'">Préparer l’équipe · '+ids.length+(ids.length===1?' mission':' missions')+'</button>';
 }
 function tools(){const content=document.querySelector('#toolContent');if(!content||!document.getElementById('backupFile')||content.querySelector('#wbBackupHistory'))return;content.append(node('<section id="wbBackupHistory">'+historyView()+'</section>'));}
 function enhance(){const view=document.body.dataset.view;if(view==='teams')teams();if(view==='home')home();if(view==='events')missionBatch();if(view==='tools')tools();sheet();}
@@ -95,8 +104,11 @@ document.addEventListener('click',e=>{const button=e.target.closest?.('button');
  if(d.wbPreviewVersion){const h=window.DokkanProgress?.state.history.find(h=>h.id===d.wbPreviewVersion),preview=document.getElementById('wbRestorePreview');if(h&&preview){preview.innerHTML='<section class="wb-restore-preview"><h4>Restaurer la composition du '+esc(date(h.date))+' ?</h4><p>'+h.snapshot.cards.map(c=>esc(c.name||c.id)).join(' · ')+'</p><p>Seules les cartes disponibles dans la source de cette version seront reprises. Tes kits actuels sont utilisés. Ta Box, tes missions et tes profils sont conservés.</p><button data-wb-restore-version="'+esc(h.id)+'">Restaurer cette composition</button><button data-wb-cancel-restore>Annuler</button></section>';preview.scrollIntoView({block:'nearest',behavior:'smooth'});}}
  if(d.wbCancelRestore!==undefined){const preview=document.getElementById('wbRestorePreview');if(preview)preview.textContent='';}
  if(d.wbRestoreVersion&&!restoring){window.DokkanProgress?.checkpoint?.();restoring=true;try{const h=window.DokkanProgress?.state.history.find(x=>x.id===d.wbRestoreVersion);if(h){const helper=node('<button data-progress-restore="'+esc(h.id)+'"></button>');document.body.append(helper);helper.click();helper.remove();notice('Ancienne composition reprise. Ta Box vérifiée est conservée.');}}finally{restoring=false;}}
- if(d.wbSelectMissions!==undefined){const event=teamEvents.events.find(e=>e.id===eventSettings.selected),state=eventAllProgress();eventSettings.missions=M.stageMissions(event,eventSettings.stage).filter(m=>!state[m.id]?.done).map(m=>m.id);eventSave();renderEvents();}
- if(d.wbClearMissions!==undefined){eventSettings.missions=[];eventSave();renderEvents();}
+ if(d.wbSelectMissions!==undefined){
+  const event=teamEvents.events.find(e=>e.id===eventSettings.selected);
+  updateEventSelection(M.stageMissions(event,eventSettings.stage).filter(m=>EM.missionAvailable(m)&&!eventState(m).done).map(m=>m.id));
+ }
+ if(d.wbClearMissions!==undefined)updateEventSelection([]);
  if(d.wbUndoMissions!==undefined){try{eventUndoBatch();renderEvents();notice('Validation groupée annulée ; les autres missions sont conservées.');}catch(error){notice(error.message);}}
 });
 document.addEventListener('submit',e=>{
@@ -106,5 +118,5 @@ document.addEventListener('submit',e=>{
 window.addEventListener('dokkanos-view-change',enhance);window.addEventListener('dokkanos-sheet-render',sheet);window.addEventListener('dokkanos-data-ready',schedule);window.addEventListener('dokkanos-events-loaded',schedule);
 window.addEventListener('dokkanos-state-change',schedule);
 const observer=new MutationObserver(records=>{if(records.some(r=>!r.target.closest?.('#wbHome,#wbCardProfile,#wbCombatTop,#wbDiagnostic,#wbPreferences,#wbMissionBatch,#wbBackupHistory,#wbRestorePreview')))schedule();});document.querySelectorAll('#home,#teams,#events,#tools,#sheet').forEach(root=>observer.observe(root,{childList:true,subtree:true}));
-window.DokkanWorkbench={enhance,preferences:()=>clone(prefs),diagnostic:()=>{const a=currentEvaluation();return M.diagnostic(E,a.cards,a.leader,a.friend,a.mission,teamKnown(),a.context,a.e);}};enhance();
+window.DokkanWorkbench={enhance,refreshMissions:()=>missionBatch(true),preferences:()=>clone(prefs),diagnostic:()=>{const a=currentEvaluation();return M.diagnostic(E,a.cards,a.leader,a.friend,a.mission,teamKnown(),a.context,a.e);}};enhance();
 })();

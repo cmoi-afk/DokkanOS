@@ -12,12 +12,13 @@ function teamCardSummary(saved,events,results){
  const event=events.get(saved.settings.event);
  const cards=saved.cards.map(ref=>resolveCard(ref)).map((card,i)=>card||verifyCandidate(String(saved.cards[i]).replace(/^(CATALOG-|MANUAL-)/,'')));
  const art=event?window.DokkanEventImages?.render(event,true)||'':'';
- const mission=event?.missions?.find(m=>m.id===saved.settings.mission);
+ const ids=teamMissionIds(saved.settings);
+ const mission=event?.missions?.find(m=>m.id===ids[0]);
  const result=results.get(saved.id);
  const last=result?`Dernier essai · ${result.result==='victory'?'Réussite':'Tentative'}${Number.isInteger(result.details?.phasesCompleted)?' · '+result.details.phasesCompleted+' phases terminées':''}`:'À tester';
  return `<article class="locker-card">${art}<div class="locker-card-body">
  <span class="eyebrow">${esc(event?.name||saved.objective?.eventName||'Équipe libre')}</span><h2>${esc(saved.name)}</h2>
- ${mission?`<p class="muted">${esc(mission.title)}</p>`:''}${portraits(cards)}<p class="locker-last">${esc(last)}</p>
+ ${ids.length>1?`<p class="muted">${ids.length} missions</p>`:mission?`<p class="muted">${esc(mission.title)}</p>`:''}${portraits(cards)}<p class="locker-last">${esc(last)}</p>
  <div class="locker-actions"><button class="primary" data-locker-resume="${esc(saved.id)}" data-team-load="${esc(saved.id)}">Reprendre</button>
  <button data-locker-edit="${esc(saved.id)}" data-team-load="${esc(saved.id)}">Modifier</button></div>
  </div></article>`;
@@ -30,7 +31,7 @@ function render(){
  const results=new Map((window.DokkanBattles?.rows()||[]).map(row=>[row.teamId,row]));
  const html=page==='create'?heading('Créer une équipe','Choisis où tu veux jouer.')+
   `<div class="locker-choices">
-   <button class="primary" data-locker="event">Pour un événement <span>Choisir une bannière et une mission</span></button>
+   <button class="primary" data-locker="event">Pour un événement <span>Choisir un niveau et ses missions</span></button>
    <button data-locker="free">Équipe libre <span>Composer à partir de mes cartes</span></button>
    <button data-locker="back">‹ Mes équipes</button>
   </div>`:
@@ -72,11 +73,13 @@ function editor(root,team,e,friend){
  <button data-locker="back">‹ Mes équipes</button>
  ${event?window.DokkanEventImages?.render(event,true,true)||'':''}
  <h2>${esc(active?.name||event?.name||'Équipe libre')}</h2>
- <p>${event?esc(mission.stage?.name||mission.title||event.name):'Compose avec tes cartes ou choisis un leader.'}</p></div>`;
+ <p>${event?esc(mission.stage?.name||(mission.missions?.length>1?'Objectif commun':mission.title)||event.name):'Compose avec tes cartes ou choisis un leader.'}</p></div>`;
  const composition=root.querySelector('#teamComposition');
  title.after(composition);
  const leader=root.querySelector('#teamLeaderPanel');
  const objective=root.querySelector('#teamObjective');
+ const joint=objective.querySelector('.team-joint');
+ if(joint)composition.before(joint);
  const tools=root.querySelector('.companion-team-tools');
  const settings=document.createElement('details');
  settings.className='locker-advanced panel';settings.id='lockerSettings';

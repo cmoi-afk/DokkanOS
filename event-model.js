@@ -49,6 +49,54 @@ function calendarOrder(a,b,status){
  return (Date.parse(a.end)||Infinity)-(Date.parse(b.end)||Infinity);
 }
 function filter(events,settings,state,now=Date.now()){const query=norm(settings.query);return events.filter(e=>!e.hidden&&(!query||norm([e.name,e.kind,...(e.missions||[]).flatMap(m=>[m.title,m.description,...(m.requirements||[]).map(r=>r.value)])].join(' ')).includes(query))&&(!settings.kind||e.kind===settings.kind)&&(!settings.status||settings.status==='all'||(settings.status==='available'?['active','permanent'].includes(status(e,now)):status(e,now)===settings.status))&&(!settings.todo||(e.missions||[]).some(m=>missionAvailable(m,now)&&!done(m,state)))&&(!settings.favorite||settings.favorites.includes(e.id))).sort((a,b)=>settings.sort==='stones'?stones(b,state,true,now)-stones(a,state,true,now):settings.sort==='name'?a.name.localeCompare(b.name,'fr'):calendarOrder(a,b,settings.status)||a.name.localeCompare(b.name,'fr'));}
+// An exact stage ID identifies a difficulty. A number can cover several difficulties.
+function matchesStage(m,stage){
+ if(!stage)return true;
+ if(m.stageId)return String(m.stageId)===String(stage.id);
+ return !m.stageNumber||String(m.stageNumber)===String(stage.number);
+}
+// One card cannot simultaneously occupy two different type/class slots.
+function typeConflict(requirements){
+ for(const withFriend of [false,true]){
+  const slots=new Map();
+  for(const r of requirements){
+   if(r.kind!=='type'||!r.value||(!withFriend&&r.includeFriend))continue;
+   const row=slots.get(r.value)||{all:0,Super:0,'Extrême':0};
+   const key=['Super','Extrême'].includes(r.requiredClass)?r.requiredClass:'all';
+   row[key]=Math.max(row[key],Number(r.count)||1);
+   slots.set(r.value,row);
+  }
+  const min=[...slots.values()].reduce((n,row)=>n+Math.max(row.all,row.Super+row['Extrême']),0);
+  if(min>(withFriend?7:6))return 'Ces critères de type et de classe exigent au moins '+min+' cartes '+(withFriend?'avec l’ami':'hors ami')+'. Décoche une mission ou prévois deux combats.';
+ }
+ return '';
+}
+function missionTarget(event,stageId,ids,events=[]){
+ const mixed={error:'Ces missions concernent des combats différents. Garde un seul niveau pour préparer une équipe.'};
+ const wanted=new Set(ids);
+ let missions=(event.missions||[]).filter(m=>wanted.has(m.id));
+ const missing={error:'Une mission est introuvable pour ce combat. Vérifie ta sélection.'};
+ if(missions.length!==wanted.size)return missing;
+ const targets=new Set(missions.map(m=>m.combatEventId||event.id));
+ if(targets.size>1)return mixed;
+ const target=targets.values().next().value;
+ if(target&&target!==event.id){
+  event=events.find(e=>e.id===target);
+  if(!event)return missing;
+  missions=event.missions.filter(m=>wanted.has(m.id));
+  if(missions.length!==wanted.size)return missing;
+  stageId='';
+ }
+ const levels=event.stages||[];
+ const numbers=new Set(missions.filter(m=>m.stageNumber).map(m=>String(m.stageNumber)));
+ const exact=new Set(missions.filter(m=>m.stageId).map(m=>String(m.stageId)));
+ if(numbers.size>1||exact.size>1)return mixed;
+ const matches=levels.filter(s=>missions.every(m=>matchesStage(m,s))&&(!numbers.size||numbers.has(String(s.number))));
+ if(levels.length&&(!matches.length||stageId&&!matches.some(s=>String(s.id)===String(stageId))))return mixed;
+ const stage=stageId?matches.find(s=>String(s.id)===String(stageId)):matches.length===1?matches[0]:null;
+ const error=typeConflict([...(stage?.requirements||[]),...missions.flatMap(m=>m.requirements||[])]);
+ return {event,stage,missions,error,ambiguous:!stage&&numbers.size>0&&matches.length>1};
+}
 function combine(event,stageId,missionIds){const stage=(event?.stages||[]).find(s=>String(s.id)===String(stageId)),missions=(event?.missions||[]).filter(m=>missionIds.includes(m.id)),requirements=[...(stage?.requirements||[]),...missions.flatMap(m=>m.requirements||[])];const unique=new Map();for(const r of requirements){const key=JSON.stringify([r.kind,r.value,r.requiredClass,r.ids,r.includeFriend]);const old=unique.get(key);if(!old||r.count>old.count)unique.set(key,{...r});}return {requirements:[...unique.values()],stage,missions,manualCheck:!!stage?.manualCheck||missions.some(m=>m.manualCheck),title:missions.map(m=>m.title).join(' + ')||stage?.name||event?.name||'',notes:missions.map(m=>m.notes||m.description).filter(Boolean).join('\n'),disableDodge:!!stage?.disableDodge};}
-const API={norm,status,missionAvailable,done,rewards,progress,stones,filter,combine,linkMissions,missionSummary};if(typeof module!=='undefined')module.exports=API;root.DokkanEventModel=API;
+const API={matchesStage,missionTarget,norm,status,missionAvailable,done,rewards,progress,stones,filter,combine,linkMissions,missionSummary};if(typeof module!=='undefined')module.exports=API;root.DokkanEventModel=API;
 })(typeof window!=='undefined'?window:globalThis);

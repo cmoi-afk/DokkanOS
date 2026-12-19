@@ -6,33 +6,37 @@ const active=event=>['active','permanent'].includes(EM.status(event));
 function nextMission(event,state,stage=''){
  const level=event.stages?.find(s=>String(s.id)===String(stage));
  const available=event.missions.filter(m=>EM.missionAvailable(m)&&!state[m.id]?.done);
- const eligible=available.filter(m=>!level||(!m.stageId&&!m.stageNumber)||String(m.stageId)===String(level.id)||m.stageNumber===level.number);
+ const eligible=available.filter(m=>EM.matchesStage(m,level));
  const preferred=eventSettings.pinnedObjective;
- return eligible.find(m=>preferred?.event===event.id&&preferred.mission===m.id)
-  ||eligible.find(m=>eventSettings.selected===event.id&&eventSettings.missions.includes(m.id))||eligible[0];
+ return eligible.find(m=>eventSettings.selected===event.id&&eventSettings.missions.includes(m.id))
+  ||eligible.find(m=>preferred?.event===event.id&&preferred.mission===m.id)||eligible[0];
 }
 function eventTop(event,state){
  if(!active(event))return '';
  const mission=nextMission(event,state,eventSettings.stage);
  if(event.missions.length&&!mission)return '';
+ const picked=eventSettings.selected===event.id?eventSettings.missions:[];
+ if(picked.length&&!picked.includes(mission?.id))return '';
+ if(picked.length>1&&EM.missionTarget(event,eventSettings.stage,picked,teamEvents.events).error)return '';
  const saved=[...teamSaved()].reverse().filter(s=>s.settings.event===event.id);
  const team=saved.find(s=>{
   if(eventSettings.stage&&String(s.settings.eventStage)!==eventSettings.stage)return false;
+  if(picked.length)return picked.every(id=>s.settings.mission===id||s.settings.eventMissions?.includes(id));
   return !mission||s.settings.mission===mission.id||s.settings.eventMissions?.includes(mission.id);
  });
  const pinned=eventSettings.pinnedObjective?.event===event.id;
- const requirements=mission?.requirements||[];
+ const requirements=picked.length>1?EM.combine(event,eventSettings.stage,picked).requirements:mission?.requirements||[];
  const stage=mission&&event.stages?.find(s=>String(s.id)===String(mission.stageId)||(mission.stageNumber!=null&&s.number===mission.stageNumber));
  const canBuild=event.kind!=='Pettan Battle';
  return `<section class="fight-event-next"><span class="eyebrow">MON PROCHAIN COMBAT</span>
- <h4>${esc(mission?.title||'Choisir un niveau')}</h4>
+ <h4>${picked.length>1?picked.length+' missions sélectionnées':esc(mission?.title||'Choisir un niveau')}</h4>
  ${stage?`<p>${esc(stage.name)}</p>`:''}
  ${requirements.length?`<div class="tags">${requirements.map(r=>`<span>${esc(eventRequirementText(r))}</span>`).join('')}</div>`:''}
  ${mission?.manualCheck?`<p>${esc(mission.description||'Vérifie les conditions en jeu.')}</p>`:''}
  ${team?`<p><b>${esc(team.name)}</b></p><div class="home-resume-roster">${team.cards.map(ref=>resolveCard(ref)).filter(Boolean).map(teamImage).join('')}</div>`:''}
  <div class="fight-actions">
  ${team?`<button class="primary" data-fight-play-team="${esc(team.id)}">Jouer avec cette équipe</button>`:''}
- ${canBuild&&mission?`<button class="${team?'':'primary'}" data-event-single-team="${esc(mission.id)}" data-event-id="${esc(event.id)}">Préparer pour cette mission</button>`:''}
+ ${canBuild&&mission?`<button class="${team?'':'primary'}" data-event-single-team="${esc(mission.id)}" data-event-id="${esc(event.id)}">${picked.length>1?'Préparer pour les '+picked.length+' missions':'Préparer pour cette mission'}</button>`:''}
  <button data-fight-pin="${esc(event.id)}" data-fight-mission="${esc(mission?.id||'')}" aria-pressed="${pinned}">${pinned?'Retirer de l’accueil':'Épingler sur l’accueil'}</button>
  </div></section>`;
 }
@@ -44,7 +48,7 @@ function foldEvent(root){
  details.className='fight-event-details';
  details.innerHTML='<summary>Niveaux, missions, récompenses et équipes</summary>';
  const nodes=[...(hero||header).parentElement.children].slice([...root.children].indexOf(hero||header)+1);
- const id=eventSettings.selected;details.open=expandedEvents.has(id);
+ const id=eventSettings.selected;details.open=expandedEvents.has(id)||!!root.querySelector('.ux-event-tabs [aria-pressed="true"]:not([data-ux-event-tab="all"])');
  details.addEventListener('toggle',()=>{if(details.isConnected){if(details.open)expandedEvents.add(id);else expandedEvents.delete(id);}});
  details.append(...nodes);
  root.append(details);

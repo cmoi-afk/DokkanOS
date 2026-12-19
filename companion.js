@@ -24,8 +24,11 @@ const context=()=>({...teamContext(),confirmedIds:owned().map(T.identity)});
 const cardImage=c=>teamImage(c);
 function snapshot(){const leader=resolveCard(teamLeader),friend=teamFriend(leader);return{cards:teamCards().map(c=>({id:T.identity(c),boxId:c.boxId,name:c.name,kit:c._kitVersion||'base',projected:c._kitProjected===true})),leader:leader?T.identity(leader):'',friend:friend?T.identity(friend):'',settings:JSON.parse(JSON.stringify(teamSettings)),event:teamSettings.event,missions:[...new Set([...teamSettings.eventMissions,...(teamSettings.mission?[teamSettings.mission]:[])])],objective:teamMission().title||'Équipe libre'};}
 function loadSnapshot(s){cancelTeamJob();rememberTeam();const pool=teamPool(s.settings||{}),ids=new Map(pool.map(c=>[T.identity(c),c]));selectedTeam=s.cards.map(c=>ids.get(typeof c==='string'?T.identity(resolveCard(c)||{id:c}):String(c.id))?.boxId).filter(Boolean);selectedTeam=[...new Set(selectedTeam)].slice(0,6);const lead=ids.get(String(s.leader));teamLeader=lead?.boxId||'';Object.assign(teamSettings,s.settings||{});normalizeTeamSettings();teamVariants=[];saveTeamState();switchView('teams');teamStatusText=selectedTeam.length===s.cards.length?'Cartes et objectif chargés. Compare les versions de kit enregistrées avec tes fiches actuelles.':'Certaines cartes ne sont plus confirmées dans ta Box ; elles n’ont pas été chargées.';renderTeam();}
-function openEvent(id,mission){const e=teamEvents.events.find(x=>x.id===id);if(!e)return;eventSettings.selected=id;eventSettings.lastOpened=id;const status=E.status(e);eventSettings.status=['active','permanent'].includes(status)?'available':status;eventSettings.stage='';eventSettings.missions=mission?[mission]:[];if(mission)eventSettings.missionTodo=false;
- eventSettings.missionPage=mission?Math.max(0,Math.floor(e.missions.findIndex(m=>m.id===mission)/40)):0;
+function openEvent(id,mission){const e=teamEvents.events.find(x=>x.id===id);if(!e)return;const resume=eventSettings.selected===id&&eventSettings.missions?.includes(mission);
+ eventSettings.selected=id;eventSettings.lastOpened=id;const status=E.status(e);eventSettings.status=['active','permanent'].includes(status)?'available':status;if(!resume){eventSettings.stage='';eventSettings.missions=mission?[mission]:[];}
+ if(mission)eventSettings.missionTodo=false;
+ const stage=e.stages?.find(s=>String(s.id)===eventSettings.stage);
+ eventSettings.missionPage=mission?Math.max(0,Math.floor(e.missions.filter(m=>E.matchesStage(m,stage)).findIndex(m=>m.id===mission)/40)):0;
  eventSave();switchView('events');
  if(mission&&window.DokkanDashboard){window.DokkanDashboard.focusMission(mission);return;}
  document.getElementById('eventDetail')?.scrollIntoView({block:'start',behavior:'smooth'});}

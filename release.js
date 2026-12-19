@@ -1,7 +1,7 @@
 /* Applying an update is explicit while DokkanOS is open. */
 (function(){
 'use strict';
-const version='3.1.0';
+const version='3.1.1';
 let registration, latest='', message='', checking=false, applying=false;
 
 function render(){
@@ -10,7 +10,7 @@ function render(){
  const published=!!latest&&latest!==version;
  const preparing=!!registration?.installing;
  const available=!!registration?.waiting||published&&!preparing;
- panel.innerHTML='<section class="plan-card"><h3>Version '+version+'</h3><p>Accueil personnalisable, album, mode combat et récompenses de missions. Données GLOBAL du 19 décembre.</p>'
+ panel.innerHTML='<section class="plan-card"><h3>Version '+version+'</h3><p>Choisis plusieurs missions du même combat et ajuste la sélection dans Équipes. Données GLOBAL du 19 décembre.</p>'
   +(preparing?'<p>Préparation du cache hors ligne…</p>':'')
   +(available?'<p>Une mise à jour est disponible'+(latest&&latest!==version?' · '+teamEsc(latest):'')+'.</p>':'')
   +'<div class="companion-actions"><button data-release-check '+(checking||applying?'disabled':'')+'>Vérifier la version</button>'

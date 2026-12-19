@@ -218,3 +218,32 @@ body:has(#sheet.on) #uxToast.ux-toast{top:auto;bottom:calc(10px + env(safe-area-
  #teams .dash-lanes .visual-card .visual-card-type,.dash-sheet .dash-lanes .visual-card .visual-card-type{padding:2px}
 }
 @media(min-width:900px){#home .dashboard .spotlight{align-self:center}}
+
+/* Sélection d’un combat commun */
+#events .mission-level {display:grid; grid-template-columns:minmax(0,1fr); gap:5px; margin-block:14px; font-size:14px}
+#events .mission-level select {width:100%; max-width:100%; margin-top:0; font-size:16px; min-width:0; min-height:44px}
+#events #wbMissionBatch {margin:12px 0; padding:12px; background:var(--tile); border-color:var(--hair)}
+#events #wbMissionBatch h4 {margin:0 0 8px; font-size:17px}
+#events #wbMissionBatch .wb-actions {display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0}
+#events #wbMissionBatch .wb-actions button {font-size:13px; padding:6px; min-height:44px; line-height:1.25}
+#events .batch-confirm summary {padding-top:12px; color:var(--muted); font-size:14px; cursor:pointer}
+#events #missionTeamBar {position:sticky; top:calc(64px + env(safe-area-inset-top)); background:var(--ink); padding:5px; z-index:5; border-radius:16px; box-shadow:0 4px 14px #03081b33; text-align:center; color:var(--coral); font-size:14px}
+#events #missionTeamBar button {width:100%; min-height:46px; padding:8px; font-weight:750; background:var(--cyan); color:var(--ink)}
+#events .event-mission-heading label {color:var(--text); font-size:15px; display:flex; gap:11px; align-items:flex-start; line-height:1.35; padding:4px 0; cursor:pointer}
+#events .event-mission-heading small {display:block; color:var(--cyan); font-size:13px; margin-bottom:4px}
+#events .event-mission-heading input {flex:0 0 23px; width:23px; height:23px; margin:0; accent-color:var(--cyan)}
+#events [data-event-single-team][hidden] {display:none!important}
+@media(max-width:899px){body.dash-down #events #missionTeamBar {top:env(safe-area-inset-top)}}
+#events .event-mission {scroll-margin-top:calc(132px + env(safe-area-inset-top))}
+#events .event-mission-controls {gap:8px; margin-bottom:0}
+#events .event-mission-controls label {font-size:14px; min-height:32px}
+#events .event-mission-controls button {width:100%; min-height:44px; font-size:14px}
+#events .mission-hint {font-size:14px; line-height:1.4; color:var(--muted)}
+#teams main>.team-joint {background:var(--tile); border-color:var(--hair); margin:8px 0 14px; padding:4px 12px; scroll-margin-top:90px}
+#teams main>.team-joint summary {font-size:15px; color:var(--violet); min-height:44px; padding:12px 0}
+#teams .team-joint .pilot-missions {gap:8px; margin:12px 0; grid-template-columns:minmax(0,1fr); max-height:42dvh; overflow-y:auto; overflow-anchor:none; overscroll-behavior:contain}
+#teams .team-joint .pilot-missions label {flex-direction:row; margin:0; font-size:14px; color:var(--text); line-height:1.4; background:var(--ink); cursor:pointer; border-color:var(--hair)}
+#teams .team-joint .pilot-missions label.picked {border-color:var(--violet)}
+#teams .team-joint .pilot-missions small {color:var(--muted); margin:1px 0 4px; font-size:13px}
+#teams .team-joint .pilot-missions p {margin:5px 0; font-size:13px}
+#teams .team-joint button {margin:5px 0; width:100%; min-height:44px}

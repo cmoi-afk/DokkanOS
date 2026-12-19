@@ -36,3 +36,18 @@ assert.equal(M.filter([burst],{status:'closed'},{},close).length,1);
  strict.equal(ids.length,new Set(ids).size);
  strict.deepEqual(calendar.apply(full,snapshot.verifiedAt),full);
 }
+
+// Multi-selection keeps the explicit difficulty, including linked and manual missions.
+const battle={id:'combat',stages:[{id:'normal',number:1},{id:'hard',number:1},{id:'two',number:2}],missions:[
+ {id:'a',stageNumber:1},{id:'b',stageId:'hard'},{id:'c',stageNumber:2},{id:'manual',manualCheck:true},
+ ...['Super','Extrême'].map(requiredClass=>({id:requiredClass,requirements:['AGI','TEC','INT','PUI','END'].map(value=>({kind:'type',value,requiredClass,count:1}))}))
+]};
+assert.equal(M.missionTarget(battle,'hard',['a','manual']).stage.id,'hard');
+assert.equal(M.missionTarget(battle,'',['a','b']).stage.id,'hard');
+assert(M.missionTarget(battle,'',['a','c']).error);
+assert(M.missionTarget(battle,'normal',['b']).error);
+assert(M.missionTarget(battle,'',['a','unknown']).error);
+assert(M.missionTarget(battle,'',['Super','Extrême']).error.includes('10 cartes'));
+assert(!M.missionTarget(battle,'',['Super','Super','manual']).error);
+const external={id:'campaign',missions:[{id:'a',combatEventId:'combat'},{id:'b',combatEventId:'combat'}]};
+assert.equal(M.missionTarget(external,'',['a','b'],[battle]).stage.id,'hard');

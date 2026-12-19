@@ -25,7 +25,7 @@
  function pinEvent(id){if(prefs.pins.includes(id))prefs.pins=prefs.pins.filter(x=>x!==id);else if(prefs.pins.length<3)prefs.pins.push(id);else{window.DokkanExperience?.notify('Trois combats sont déjà épinglés. Retire une épingle pour en choisir un autre.');return;}persist();enhance();}
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-mobile-pin]');if(b)pinEvent(b.dataset.mobilePin);});
  function enhance(){
-  for(const id of searchIds){const input=document.getElementById(id);if(input&&!input.hasAttribute('list')){input.setAttribute('list',recent.id);input.setAttribute('autocomplete','off');}}
+  for(const id of searchIds){if(id==='globalSearchInput')continue;const input=document.getElementById(id);if(input&&!input.hasAttribute('list')){input.setAttribute('list',recent.id);input.setAttribute('autocomplete','off');}}
   document.querySelectorAll('.view.on img').forEach(img=>{if(!img.hasAttribute('decoding'))img.decoding='async';if(!img.hasAttribute('loading'))img.loading='lazy';});
   const host=document.querySelector('#events main');
   if(host&&typeof teamEvents!=='undefined'){

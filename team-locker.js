@@ -99,7 +99,7 @@ function editor(root,team,e,friend){
  if(team.length&&slots){
   const compact=document.createElement('div');
   compact.className='locker-roster';
-  compact.innerHTML=team.map((card,i)=>`<details class="locker-unit"><summary aria-label="Actions pour ${esc(card.name)}">${teamImage(card)}<small>${i===0&&teamLeader?'Leader':i+1}</small></summary><div>
+  compact.innerHTML=team.map((card,i)=>`<details class="locker-unit"><summary aria-label="Actions pour ${esc(card.name)}">${teamImage(card)}<small>${card.boxId===teamLeader?'Leader':i+1}</small></summary><div>
   <button data-team-open="${esc(card.boxId)}">Fiche</button>
   <button data-team-lock="${esc(card.boxId)}">${teamSettings.locked.includes(card.boxId)?'Déverrouiller':'Verrouiller'}</button>
   ${card.boxId===teamLeader?'<button data-locker="leader">Changer de leader</button>':`<button data-team-manual-replace="${esc(card.boxId)}">Remplacer</button>`}
@@ -139,10 +139,13 @@ function editor(root,team,e,friend){
   plan.innerHTML=`<h3>Plan de jeu</h3><p><b>${verdict}</b></p>
   ${preparation.length?`<details><summary>Préparation des cartes (${preparation.length})</summary>${preparation.map(({card,steps})=>`<p><b>${esc(card.name)}</b> · ${esc(steps.join(' · '))}</p>`).join('')}</details>`:''}
   <p class="${team.length===6&&!uncovered&&!offFriend?'ai-ok':'ai-warning'}">${team.length}/6 cartes · ${team.length-uncovered}/${team.length} sous ton leader${friend?' · '+(team.length-offFriend)+'/'+team.length+' sous l’ami':''}</p>
-  ${friend?`<button data-locker="friend">Changer le leader ami · ${esc(friend.name)}</button>`:'<button data-locker="friend">Choisir le leader ami</button>'}
+  ${window.DokkanDashboard?window.DokkanDashboard.strategy(team,e,friend,mission,floaters):''}
+  ${!window.DokkanDashboard?(friend?`<button data-locker="friend">Changer le leader ami · ${esc(friend.name)}</button>`:'<button data-locker="friend">Choisir le leader ami</button>') : ''}
+  ${window.DokkanDashboard&&e.rotations.length?'<details><summary>Noms des personnages</summary>':''}
   ${e.rotations.length?`
   ${e.rotations.map((r,i)=>`<p><b>Duo ${i+1}</b> · ${esc(teamRotationName(r.a))} + ${esc(teamRotationName(r.b))}</p>`).join('')}
   ${floaters.length?`<p><b>Flotteurs</b> · ${floaters.map(c=>esc(teamRotationName(c))).join(', ')}</p>`:''}`:'<p>Complète ton équipe pour obtenir les duos.</p>'}
+  ${window.DokkanDashboard&&e.rotations.length?'</details>':''}
   ${constraints.map(r=>`<p class="locker-condition">${r.ok&&!r.unknown?'✓':'À vérifier'} · ${esc(eventRequirementText(r.r))}${!r.unknown&&Number.isFinite(r.count)&&Number.isFinite(r.need)?' · '+r.count+'/'+r.need:''}</p>`).join('')}
   ${mission.manualCheck?'<p>Vérifie les actions demandées par la mission en jeu.</p>':''}
   <div class="locker-actions"><button data-pilot="combat">Jouer</button><button data-fight-result ${team.length!==6||teamBusy?'disabled':''}>Noter ce combat</button></div>`;
@@ -183,7 +186,7 @@ document.addEventListener('click',e=>{
  if(action==='event'){
   newEvent=true;
   eventSettings.status='available';eventSettings.selected='';eventSettings.page=0;eventSettings.query='';
-  eventSettings.kind='';eventSettings.todo=false;eventSettings.favorite=false;eventSettings.missions=[];
+  eventSettings.kind='';eventSettings.closingSoon=false;eventSettings.finished=false;eventSettings.latest=false;eventSettings.todo=false;eventSettings.favorite=false;eventSettings.missions=[];
   eventSave();switchView('events');return;
  }
  if(action==='free')newDraft();

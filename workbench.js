@@ -37,7 +37,7 @@ function teams(){
  if(teamSettings.replace)window.DokkanTeamUI?.openPartners();
 }
 function home(){
- const host=document.querySelector('#home main');if(!host)return;
+ const host=document.querySelector('#home main');if(!host||host.querySelector('.dashboard'))return;
  const f=window.DokkanFrontier?.getState(),b=window.DokkanBattlefield?.getState(),fs=f?.sessions?.[f.active],bs=b?.sessions?.[b.active],saved=teamSaved(),last=window.DokkanBattles?.rows().at(-1),frontier=window.DokkanFrontier?.getSummary?.(),battlefield=window.DokkanBattlefield?.getSummary?.(),comp=storedJSON('dokkanos-companion-v1',{});
  const signature=JSON.stringify([prefs.resumeMode,selectedTeam,teamSettings.event,teamSettings.eventStage,saved.map(s=>s.id),f,b,last?.id,comp.lastExport]);
  const old=host.querySelector('#wbHome');if(old?.dataset.signature===signature)return;

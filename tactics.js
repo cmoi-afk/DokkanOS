@@ -252,11 +252,19 @@ function inBattle(c,i,row,roster){
  const estimate=base>0&&own?.covered&&ally?.covered&&!own.unknown&&!ally.unknown?
   '<p>DÉF de base au niveau max · '+fmt(base)+'<br>Avec les deux leaders ≈ '+fmt(Math.floor(base*(100+own.def+ally.def)/100))+'<br><small>Hors potentiel, passifs, liens et SP.</small></p>':'<p>DÉF de départ inconnue</p>';
  const count=(row.normal||0)+(row.ultimate||0);
+ const special=(kind,label,description)=>{
+  if(typeof description!=='string'||!description.trim())return '';
+  const t=k[kind];
+  const duration=t.defTurns?t.defTurns+' tour'+(t.defTurns>1?'s':''):'durée limitée';
+  const effect=t.stackDef?'Cumul DÉF possible':t.temporaryDef?'DÉF pendant '+duration:'';
+  return '<p><b>'+label+' × <span data-tac-sp="'+i+'-'+kind+'">'+(row[kind]||0)+'</span></b>'+
+   (effect?' · '+effect:'')+'<br>'+esc(description)+'</p>';
+ };
  const effects=p.effects.filter(x=>x.state!=='missing'&&/garde|esquiv|réduction|dégâts|d[eé]f/i.test(x.text));
  return '<details class="tac-live"><summary>Avant et après SP</summary>'+estimate+
  '<p>Avant · '+esc([p.guard?'Garde détectée':'',p.reduction?'Réduction '+p.reduction+' %':'',context.disableDodge?'Esquive annulée':p.roles.includes('Esquive')?'Esquive possible':''].filter(Boolean).join(' · ')||'Protection inconnue')+'</p>'+
- '<p>Après · <span data-tac-total="'+i+'">'+count+'</span> SP · '+(k.stackDef?'Cumul DÉF possible':k.temporaryDef?'Bonus DÉF temporaire':'Cumul DÉF inconnu')+'</p>'+
- [sa,ultra].filter(x=>typeof x==='string').map(s=>'<p>'+esc(s)+'</p>').join('')+
+ '<p>Après attaque · <span data-tac-total="'+i+'">'+count+'</span> SP au total</p>'+
+ special('normal','SP normale',sa)+special('ultimate','SP ultime',ultra)+
  (buffs.length?'<p>Soutien possible · '+esc(buffs.join(' · '))+'</p>':'')+
  (c.transformations?.length?'<p>Transformation · '+esc(c.transformations.map(x=>x.name||x.condition||x.id||'à vérifier').join(' · '))+'</p>':'')+
  effects.map(x=>'<p>'+esc(x.condition)+' · '+esc(x.text)+'</p>').join('')+

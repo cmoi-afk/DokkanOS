@@ -270,7 +270,9 @@ html[data-theme=light] .tac-warn {color:#a14300}
 .tac-neutral {color:var(--muted)}
 .tac-review summary,.dash-sheet summary,.tac-live summary {cursor:pointer;font-size:14px;font-weight:650;line-height:1.45;padding:12px 0}
 .tac-live {min-width:0;width:100%;text-align:left;overflow-wrap:anywhere}
-.tac-live p {font-size:12px}
+.fight-sp-grid article:has(.tac-live[open]) {grid-column:1 / -1}
+.fight-sp-grid .tac-live[open] p {font-size:14px;margin:10px 0}
+.tac-live[open] b,.tac-live[open] summary {color:var(--text)}
 .dash-sheet .dash-filters {flex-wrap:wrap}
 .dash-sort {gap:5px}
 .dash-sort b {font-size:14px}

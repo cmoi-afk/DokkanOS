@@ -10,6 +10,11 @@ const event={id:'q',permanent:true,stages:[stage,{id:'2',number:2}],missions:[
  {id:'meta',title:'Termine toutes les missions'}, {...objective('runs'),title:'Termine 3 fois le niveau 1'},objective('plain1')
 ]};
 (async()=>{
+ const kit=T.temporalKit({superAttack:{description:"Augmente l’ATT, augmente la DÉF \npendant 1 tour, inflige des dégâts"},ultraSuperAttack:{description:"Augmente la DÉF, ATT +58 % pendant 4 tours et inflige des dégâts"}});
+ assert(kit.normal.stackAtk&&!kit.normal.stackDef&&kit.normal.defTurns===1);
+ assert(kit.ultimate.stackDef&&!kit.ultimate.temporaryDef&&kit.ultimate.temporaryAtk);
+ assert.equal(T.temporalKit({superAttack:"ATT et DÉF +58 % pendant 1 tour et inflige des dégâts"}).normal.defTurns,1);
+ assert(!T.temporalKit({superAttack:"Augmente l’ATT et inflige des dégâts et réduit la DÉF"}).stackDef);
  const snapshot=JSON.stringify({pool,event});
  const remaining=M.remaining(event,'1',{plain1:{done:true}});
  assert.equal(remaining.length,17);

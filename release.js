@@ -10,7 +10,7 @@ function render(){
  const published=!!latest&&latest!==version;
  const preparing=!!registration?.installing;
  const available=!!registration?.waiting||published&&!preparing;
- panel.innerHTML='<section class="plan-card"><h3>Version '+version+'</h3><p>Choisis plusieurs missions du même combat et ajuste la sélection dans Équipes. Données GLOBAL du 19 décembre.</p>'
+ panel.innerHTML='<section class="plan-card"><h3>Version '+version+'</h3><p>Regroupe les missions d’un niveau avec ta Box, compare trois styles d’équipe et suis les SP de chaque carte en combat. Données GLOBAL du 19 décembre.</p>'
   +(preparing?'<p>Préparation du cache hors ligne…</p>':'')
   +(available?'<p>Une mise à jour est disponible'+(latest&&latest!==version?' · '+teamEsc(latest):'')+'.</p>':'')
   +'<div class="companion-actions"><button data-release-check '+(checking||applying?'disabled':'')+'>Vérifier la version</button>'

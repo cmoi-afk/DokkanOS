@@ -123,6 +123,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest?.('button')
   const row=s.sp[key]||{normal:0,ultimate:0};row[d.fightSp]=Math.max(0,Math.min(999,row[d.fightSp]+Number(d.delta)));s.sp[key]=row;save();
   const selector=`[data-fight-sp="${d.fightSp}"][data-slot="${d.slot}"][data-delta="1"]`;
   const value=document.querySelector(selector)?.nextElementSibling;if(value)value.textContent=row[d.fightSp];
+  const detail=document.querySelector('[data-tac-sp="'+d.slot+'-'+d.fightSp+'"]');if(detail)detail.textContent=row[d.fightSp];
   const total=document.querySelector('[data-tac-total="'+d.slot+'"]');if(total)total.textContent=(row.normal||0)+(row.ultimate||0);
   if(!document.querySelector('[data-progress-undo]'))document.querySelector('[data-progress-reset]')?.insertAdjacentHTML('afterend','<button data-progress-undo>Annuler la dernière saisie</button>');
  }

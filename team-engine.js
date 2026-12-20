@@ -154,13 +154,30 @@ function combatProfile(event={},stage={},boss={},mission={},preference='auto'){
  return {duration,confidence,turnLimit,difficulty,phaseCount,danger,openingDanger,demanding,unknown,urgency,setup,strategy,evidence,source:stage.source||boss.source||'',stageId:stage.id||'',eventId:event.id||'',limits:'Estimation de préparation : aucun nombre de tours ni dégât subi exact n’est simulé.'};
 }
 const TEMPORAL_CACHE=new WeakMap();
+// A line wrap in the source can separate a stat from its duration.
+// Read each increase separately and stop before damage and enemy debuffs.
+function superTiming(sa){
+ const stats={stackAtk:false,stackDef:false,temporaryAtk:false,temporaryDef:false,temporaryTurns:0,defTurns:0};
+ const lead=norm(skill(sa)).split(/inflige|causes/)[0];
+ for(const n of lead.split(/[,;]|\bet (?=augmente\b)|\band (?=(?:greatly )?raises\b)/)){
+  if(!/\b(?:augmente|raises)\b|\+\s*\d+\s*%/.test(n)||/ennemi|enemy|allies|chance|diminue|lowers/.test(n))continue;
+  const turns=Number(n.match(/(?:pendant|for)\s*(\d+)\s*(?:tour|turn)/)?.[1]||0);
+  const prefix=turns||/(?:pendant|for).*?(?:tour|turn)/.test(n)?'temporary':'stack';
+  if(/\b(?:att|atk)\b/.test(n))stats[prefix+'Atk']=true;
+  if(/\bdef\b/.test(n)){stats[prefix+'Def']=true;stats.defTurns=Math.max(stats.defTurns,turns);}
+  stats.temporaryTurns=Math.max(stats.temporaryTurns,turns);
+ }
+ return stats;
+}
 function temporalKit(c){const key=skill(c.passive)+'\0'+skill(c.superAttack)+'\0'+skill(c.ultraSuperAttack)+'\0'+JSON.stringify(c.supers||[]),old=TEMPORAL_CACHE.get(c);if(old?.key===key)return old.value;
  const sas=[...new Set([skill(c.superAttack),skill(c.ultraSuperAttack),...(c.supers||[]).map(s=>skill(s))].filter(Boolean))];
- const stack={atk:false,def:false},temporary={atk:false,def:false};let duration=0;
- for(const sa of sas)for(const part of sa.split(/\n|;/)){const n=norm(part).split(/inflige|causes/)[0];if(!/augmente|raises/.test(n))continue;const turns=n.match(/pendant\s*(\d+)\s*tours?|for\s*(\d+)\s*turns?/),timed=!!turns||/pendant.*tour|for.*turn/.test(n);if(turns)duration=Math.max(duration,Number(turns[1]||turns[2]));for(const [stat,re]of [['atk',/\batt\b|\batk\b/],['def',/\bdef\b/]])if(re.test(n))(timed?temporary:stack)[stat]=true;}
+ const timings=sas.map(superTiming),normal=superTiming(c.superAttack),ultimate=superTiming(c.ultraSuperAttack);
+ const stack={atk:timings.some(t=>t.stackAtk),def:timings.some(t=>t.stackDef)};
+ const temporary={atk:timings.some(t=>t.temporaryAtk),def:timings.some(t=>t.temporaryDef)};
+ const duration=Math.max(0,...timings.map(t=>t.temporaryTurns));
  const text=skill(c.passive),n=norm(text),effects=text.split(/\*([^*]+)\*/),build=[],entry=[],late=[];
  for(let i=1;i<effects.length;i+=2){const condition=norm(effects[i]),row={condition:effects[i],text:effects[i+1]||''};if(/chaque.*(?:attaque|att sp|coup)|attaques.*combat|attaques.*encaiss|apres.*(?:attaque|att sp)/.test(condition))build.push(row);if(/pendant.*tours?.*(?:apparition|debut)|tours?.*(?:apparition|debut)/.test(condition)&&!/a partir|apres \d+.*tours?|ecoule/.test(condition))entry.push(row);if(/a partir du.*tour|apres.*tours?|tours?.*ecoule/.test(condition))late.push(row);}
- const attacks=/attaque.*supplementaire|att sp supplementaire/.test(n),value={stackAtk:stack.atk,stackDef:stack.def,temporaryAtk:temporary.atk,temporaryDef:temporary.def,temporaryTurns:duration,buildUp:build.length>0,entry:entry.length>0,late:late.length>0,additional:attacks,build,entryEffects:entry,lateEffects:late};TEMPORAL_CACHE.set(c,{key,value});return value;
+ const attacks=/attaque.*supplementaire|att sp supplementaire/.test(n),value={normal,ultimate,stackAtk:stack.atk,stackDef:stack.def,temporaryAtk:temporary.atk,temporaryDef:temporary.def,temporaryTurns:duration,buildUp:build.length>0,entry:entry.length>0,late:late.length>0,additional:attacks,build,entryEffects:entry,lateEffects:late};TEMPORAL_CACHE.set(c,{key,value});return value;
 }
 function encounterFit(c,p,encounter){if(!encounter)return {score:0,reasons:[],warnings:[]};const kit=temporalKit(c),reasons=[],warnings=[];let score=0;
  if(encounter.duration==='long'||encounter.duration==='progressive'){
@@ -286,8 +303,10 @@ function placementProfile(c,position=1,team=[],context={},rotation=null){
  const brief=r=>r.text.replace(/\s+/g,' ').trim()+(r.weight<1?' (condition à vérifier)':'');
  const parts=[],pos=rows.find(r=>r.position.length);if(pos)parts.push('Bonus de position : '+brief(pos));
  const safe=before.filter(r=>r.guard||r.reduction||r.dodge).sort((a,b)=>Number(b.guaranteed)-Number(a.guaranteed)||b.defense*b.weight-a.defense*a.weight)[0],hit=before.find(r=>r.timing==='hit'&&r.defense);if(safe&&safe!==pos)parts.push((safe.timing==='hit'?'Au moment du coup : ':'Avant d’attaquer : ')+brief(safe));else if(!safe&&hit&&hit!==pos)parts.push('Au moment du coup : '+brief(hit));
- const supers=[['SP',c.superAttack],['Ultra-SP',c.ultraSuperAttack]].filter(([,s])=>/augmente.*def|raises.*def/.test(norm(skill(s)).split(/inflige|causes/)[0]));
- if(supers.length)parts.push('Après la '+supers.map(([label])=>label).join(' / ')+' : hausse de DÉF'+(kit.stackDef?' accumulable':' temporaire')+'.');
+ for(const [label,t] of [['SP',kit.normal],['Ultra-SP',kit.ultimate]]){
+  if(t.stackDef)parts.push('Après '+(label==='SP'?'la SP':'l’Ultra-SP')+' · cumul de DÉF possible.');
+  if(t.temporaryDef)parts.push('Après '+(label==='SP'?'la SP':'l’Ultra-SP')+' · hausse de DÉF temporaire.');
+ }
  if(after.some(r=>r.defense))parts.push('Après avoir attaqué : bonus de DÉF du passif.');
  if(build.length)parts.push('Montée en puissance : bonus non acquis au départ.');
  if(context.disableDodge&&/esquiv|dodge/.test(norm(skill(c.passive))))warnings.unshift('Esquive annulée dans ce combat, y compris les bonus qui exigent une esquive.');

@@ -247,3 +247,40 @@ body:has(#sheet.on) #uxToast.ux-toast{top:auto;bottom:calc(10px + env(safe-area-
 #teams .team-joint .pilot-missions small {color:var(--muted); margin:1px 0 4px; font-size:13px}
 #teams .team-joint .pilot-missions p {margin:5px 0; font-size:13px}
 #teams .team-joint button {margin:5px 0; width:100%; min-height:44px}
+
+/* 3.2 · choix tactiques */
+.tac-optimize,#home .dashboard button[data-tac-gains] {color:var(--cyan);min-height:44px;margin:8px 0;white-space:normal}
+.tac-optimize {width:100%;border:1px solid var(--cyan)}
+.tactics section,.tac-review details,.dash-sheet details {border-top:1px solid var(--hair);padding:10px 0}
+.tactics section+section {margin-top:14px}
+.tactics :is(p,li),.tac-review p,.tac-live p {font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.tactics ul,.tac-review ul {padding-left:20px}
+.tactics li+li {margin-top:12px}
+.tactics small,.tac-turn small {display:block;margin:5px 0;color:var(--muted)}
+.tactics .primary {width:100%;margin-top:10px}
+.tactics .dash-line .visual-card {width:64px;flex:none}
+.tac-cards,.tac-turn {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:12px 0}
+.tac-turn {grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}
+.tac-turn .visual-card {max-width:92px;margin:auto}
+.tac-ok {color:var(--mint)}
+.tac-gold {color:var(--ds)}
+.tac-warn {color:#ffa654}
+html[data-theme=light] .tac-warn {color:#a14300}
+.tac-bad {color:var(--coral)}
+.tac-neutral {color:var(--muted)}
+.tac-review summary,.dash-sheet summary,.tac-live summary {cursor:pointer;font-size:14px;font-weight:650;line-height:1.45;padding:12px 0}
+.tac-live {min-width:0;width:100%;text-align:left;overflow-wrap:anywhere}
+.tac-live p {font-size:12px}
+.dash-sheet .dash-filters {flex-wrap:wrap}
+.dash-sort {gap:5px}
+.dash-sort b {font-size:14px}
+.dash-sheet .dash-sort button {font-size:13px}
+#home .dashboard button[data-tac-plan] {background:linear-gradient(115deg,#24ceab1c,#489aff15);border-radius:14px}
+.tactics .dash-line>.visual-card {width:60px!important}
+.tactics .tac-cards .visual-card :is(.visual-card-type,.visual-card-rarity) {font-size:8px;padding:2px}
+.tactics li details {border:0;padding:0;font-size:13px}
+.tactics li summary {padding:7px 0}
+#lockerPlan button.tac-lead {display:flex;align-items:center;gap:10px;text-align:left;width:100%;margin:5px 0}
+#lockerPlan .tac-lead .visual-card {width:54px;flex:none}
+#lockerPlan .tac-lead small {color:var(--muted);line-height:1.4}
+#eventDetail .tac-status {display:block;margin:6px 0 8px;font-size:13px;font-weight:600}

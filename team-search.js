@@ -3,7 +3,7 @@
 const results=new Map();
 const pools=new WeakMap();let poolSequence=0;
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
-function valid(r){return !r.error&&r.team?.length===6&&!r.check?.deficit;}
+function valid(r){return !r.error&&r.team?.length===6&&!r.check?.deficit&&!r.check?.rows?.some(x=>!x.ok&&!x.unknown);}
 function compareTeams(a,b){
  if(valid(a)!==valid(b))return valid(a)?-1:1;
  if(!!a.error!==!!b.error)return a.error?1:-1;
@@ -27,37 +27,51 @@ async function run(E,request,progress=()=>{},cancelled=()=>false){
  const key=JSON.stringify([pools.get(pool),leader,options,compare,seed.map(E.identity)]);
  if(results.has(key)){progress({label:'Composition identique réutilisée.'});return {...results.get(key),elapsedMs:Date.now()-start,cached:true};}
  const deep=options.context.searchMode==='deep';
+ if(cancelled())throw Error('Recherche annulée');
  const leaders=compare?E.leaderCandidates(pool,options).map(x=>x.c):[leader];
- let best;const previews=[];
+ const compact=options.context.compactSearch||leaders.length>12||pool.length>80;
+ const previews=[];
+ let best,checked=0;
  for(let i=0;i<leaders.length;i++){
-  await pause();if(cancelled())throw Error('Recherche annulée');const c=leaders[i];
-  const base={...options,friend:options.context.friend==='mirror'?{...c,boxId:'FRIEND-'+c.boxId}:options.friend};
-  progress({label:'Recherche rapide · leader '+(i+1)+'/'+leaders.length});
-  let quick={...E.build(pool,c,{...base,context:{...base.context,searchMode:'fast'},seed:!compare?seed:[]}),leader:c};
-  // A seed is only an acceleration hint; never let it prevent mission completion.
-  if(!valid(quick)&&seed.length&&!compare)quick={...E.build(pool,c,{...base,context:{...base.context,searchMode:'fast'}}),leader:c};
-  best=better(best,quick);if(valid(best))progress({label:deep?'Équipe valide trouvée · optimisation en cours…':'Équipe rapide prête.',result:best});
-  if(deep){
-   previews.push(quick);
-   previews.sort(compareTeams);
-   if(previews.length>8)previews.pop();
-  }
-  if(valid(best)&&!compare)break;
+  if(i%4===0||!compact)await pause();
+  if(cancelled())throw Error('Recherche annulée');
+  const c=leaders[i];
+  const base={...options,friend:options.context.friend==='mirror'?{...c,boxId:'FRIEND-'+c.boxId,_friend:true}:options.friend};
+  if(i%4===0||!compact)progress({label:'Recherche rapide · leader '+(i+1)+'/'+leaders.length});
+  const fast={...base,context:{...base.context,searchMode:'fast',compactSearch:compact,quick:compact}};
+  let quick={...E.build(pool,c,{...fast,seed:!compare&&seed.length<6?seed:[]}),leader:c};
+  if(!valid(quick)&&seed.length&&seed.length<6&&!compare)quick={...E.build(pool,c,fast),leader:c};
+  const prev=best;best=better(best,quick);checked++;
+  if(!compact&&valid(best)&&best!==prev)progress({label:'Équipe rapide prête.',result:best});
+  previews.push(quick);previews.sort(compareTeams);
+  if(previews.length>8)previews.pop();
+  // All leaders were ranked on six eligible cards. Keep searching past the budget if quotas fail.
+  if(valid(best)&&(!compare||compact&&checked>=(deep?24:8)))break;
  }
- if(deep){
-  // Refine the strongest actual compositions, not the first leader profiles.
-  const finalists=previews;
+ if(compact||deep){
+  const finalists=previews.slice(0,compact?(deep?3:2):8);
+  if(compact)best=undefined;
   for(let i=0;i<finalists.length;i++){
    await pause();if(cancelled())throw Error('Recherche annulée');
    const c=finalists[i].leader;
-   const base={...options,friend:options.context.friend==='mirror'?{...c,boxId:'FRIEND-'+c.boxId}:options.friend};
+   const base={...options,friend:options.context.friend==='mirror'?{...c,boxId:'FRIEND-'+c.boxId,_friend:true}:options.friend};
    progress({label:'Optimisation des meilleures équipes · '+(i+1)+'/'+finalists.length});
-   const full={...E.build(pool,c,{...base,context:{...base.context,searchMode:'deep'}}),leader:c};
-   best=better(best,full);
-   if(valid(best))progress({label:'Comparaison des variantes · '+(i+1)+'/'+finalists.length,result:best});
+   if(compact){
+    const t=finalists[i];
+    if(!t.error){
+     const full={...t,...E.evaluate(t.team,c,base.friend,base.mission,base.known,base.context)};
+     best=better(best,full);
+     if(valid(best))progress({label:'Équipe rapide prête.',result:best});
+    }else best=better(best,t);
+   }
+   if(deep||compact&&!valid(best)){
+    const full={...E.build(pool,c,{...base,context:{...base.context,compactSearch:false,searchMode:deep?'deep':'fast'}}),leader:c};
+    best=better(best,full);
+    if(valid(best))progress({label:'Comparaison des variantes · '+(i+1)+'/'+finalists.length,result:best});
+   }
   }
  }
- const result={...(best||{error:'Aucun leader compatible avec les cartes conservées.'}),elapsedMs:Date.now()-start,searchMode:deep?'deep':'fast'};
+ const result={...(best||{error:'Aucun leader compatible avec les cartes conservées.'}),leadersRanked:leaders.length,leadersTried:checked,elapsedMs:Date.now()-start,searchMode:deep?'deep':'fast'};
  if(valid(result)){if(results.size>=8)results.delete(results.keys().next().value);results.set(key,result);}
  return result;
 }

@@ -71,6 +71,20 @@ function missionBatch(refresh=false){
   <label class="team-checkbox"><input type="checkbox" name="claimed"> Récompenses aussi récupérées</label>
   <button class="primary">Valider la sélection</button><p id="wbBatchStatus" role="status"></p>
  </form></details>`:'';
+ const stage=event.stages?.find(s=>String(s.id)===String(eventSettings.stage))||target.stage;
+ const optimize=window.DokkanTacticsModel&&stage&&remaining.some(m=>window.DokkanTacticsModel.level(event,m,stage.id));
+ if(optimize){
+  const pool=teamOwnedCards();
+  const eligibleMissions=remaining.filter(m=>window.DokkanTacticsModel.level(event,m,stage.id));
+  const statuses=new Map(eligibleMissions.map(m=>[m.id,window.DokkanTacticsModel.assess(pool,EM.combine(event,stage.id,[m.id]))]));
+  for(const input of grid.querySelectorAll('[data-event-pick]')){
+   const row=input.closest('.event-mission'),status=statuses.get(input.dataset.eventPick);
+   row.querySelector('.tac-status')?.remove();
+   if(!status)continue;
+   const [tone,label]=status==='missing'?['bad','Cartes insuffisantes']:status==='unknown'?['neutral','Données incomplètes']:['ok','Quotas possibles · leader à vérifier'];
+   row.querySelector('.event-mission-heading').insertAdjacentHTML('afterend','<small class="tac-status tac-'+tone+'">Ma Box · '+label+'</small>');
+  }
+ }
  const next=node(`<section id="wbMissionBatch" class="wb-mission-batch">
   <h4 aria-live="polite">${ids.length?ids.length+(ids.length===1?' mission sélectionnée':' missions sélectionnées'):'Choisis tes missions'}</h4>
   ${hint?'<p class="mission-hint">'+esc(hint)+'</p>':''}
@@ -78,6 +92,7 @@ function missionBatch(refresh=false){
    <button data-wb-select-missions ${remaining.length?'':'disabled'}>${mixed?'Tout cocher pour le suivi':'Cocher les restantes'}</button>
    <button data-wb-clear-missions ${ids.length?'':'disabled'}>Tout décocher</button>
   </div>
+  ${optimize?'<button class="tac-optimize" data-tac-plan="'+esc(event.id)+'" data-tac-stage="'+esc(stage.id)+'">Optimiser les missions restantes · Ma Box</button>':''}
   ${form}${eventBatchUndo?.event===event?.id?'<button data-wb-undo-missions>Annuler la dernière validation groupée</button>':''}
  </section>`);
  if(batch)batch.replaceWith(next);else grid.before(next);

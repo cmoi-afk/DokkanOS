@@ -98,11 +98,13 @@ function editor(root,team,e,friend){
  const auto=toolbar?.querySelector('#autoTeam');
  if(auto){auto.textContent=teamBusy?'Recherche en cours…':teamSettings.leaderMode==='auto'?'Composer automatiquement':'Composer avec ce leader';if(!teamLeader&&!teamBusy&&teamSettings.leaderMode!=='auto')auto.hidden=true;}
  if(!team.length&&!teamBusy)toolbar?.insertAdjacentHTML('beforeend','<button data-locker="leader">Choisir mon leader</button>');
+ if(!teamBusy&&window.DokkanTactics)toolbar?.insertAdjacentHTML('beforeend','<button data-tac-variants>Comparer 3 styles</button>');
  const slots=composition.querySelector('#teamSlots');
  if(team.length&&slots){
   const compact=document.createElement('div');
   compact.className='locker-roster';
   compact.innerHTML=team.map((card,i)=>`<details class="locker-unit"><summary aria-label="Actions pour ${esc(card.name)}">${teamImage(card)}<small>${card.boxId===teamLeader?'Leader':i+1}</small></summary><div>
+  ${team.length===6&&card.boxId!==teamLeader&&!teamSettings.locked.includes(card.boxId)&&!teamBusy?'<button data-tac-swap="'+esc(card.boxId)+'">Alternatives de ma Box</button>':''}
   <button data-team-open="${esc(card.boxId)}">Fiche</button>
   <button data-team-lock="${esc(card.boxId)}">${teamSettings.locked.includes(card.boxId)?'Déverrouiller':'Verrouiller'}</button>
   ${card.boxId===teamLeader?'<button data-locker="leader">Changer de leader</button>':`<button data-team-manual-replace="${esc(card.boxId)}">Remplacer</button>`}
@@ -143,6 +145,7 @@ function editor(root,team,e,friend){
   ${preparation.length?`<details><summary>Préparation des cartes (${preparation.length})</summary>${preparation.map(({card,steps})=>`<p><b>${esc(card.name)}</b> · ${esc(steps.join(' · '))}</p>`).join('')}</details>`:''}
   <p class="${team.length===6&&!uncovered&&!offFriend?'ai-ok':'ai-warning'}">${team.length}/6 cartes · ${team.length-uncovered}/${team.length} sous ton leader${friend?' · '+(team.length-offFriend)+'/'+team.length+' sous l’ami':''}</p>
   ${window.DokkanDashboard?window.DokkanDashboard.strategy(team,e,friend,mission,floaters):''}
+  ${window.DokkanTactics?.analysis(team,e,friend)||''}
   ${!window.DokkanDashboard?(friend?`<button data-locker="friend">Changer le leader ami · ${esc(friend.name)}</button>`:'<button data-locker="friend">Choisir le leader ami</button>') : ''}
   ${window.DokkanDashboard&&e.rotations.length?'<details><summary>Noms des personnages</summary>':''}
   ${e.rotations.length?`

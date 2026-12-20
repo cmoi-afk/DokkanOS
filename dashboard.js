@@ -1,9 +1,9 @@
-/* DokkanOS 3.1 — présentation et raccourcis. Les validations restent explicites. */
+/* DokkanOS 3.2 — présentation et raccourcis. Les validations restent explicites. */
 (function(){
 'use strict';
 const D=window.DokkanDashboardModel,esc=teamEsc,key='dokkanos-dashboard-v1';
 const raw=storedJSON(key,{})||{};
-const prefs={order:D.order(raw.order),album:raw.album==='detail'?'detail':'grid',seen:typeof raw.seen==='string'?raw.seen:''};
+const prefs={hidden:Array.isArray(raw.hidden)?raw.hidden.filter(k=>Object.hasOwn(D.sections,k)):[],order:D.order(raw.order),album:raw.album==='detail'?'detail':'grid',seen:typeof raw.seen==='string'?raw.seen:''};
 let ledger,activeSlide=0,loadRequested=false;
 const save=()=>storageWrite(key,JSON.stringify(prefs));
 const icons={
@@ -34,16 +34,38 @@ function popup(title,content){
  dialog.scrollTop=0;
 }
 function arrange(){
- popup('Organiser mon accueil',prefs.order.map((k,i)=>'<div class="dash-sort"><b>'+D.sections[k]+'</b>'+[-1,1].map(step=>'<button data-move="'+i+'" data-step="'+step+'" aria-label="'+(step===1?'Descendre ':'Monter ')+D.sections[k]+'" '+(!prefs.order[i+step]?'disabled':'')+'>'+(step===1?'↓':'↑')+'</button>').join('')+'</div>').join('')+'<button data-default>Ordre initial</button> <button class="primary" data-dismiss>Terminé</button>');
+ popup('Organiser mon accueil',prefs.order.map((k,i)=>'<div class="dash-sort"><b>'+D.sections[k]+'</b><button data-hide="'+k+'" aria-label="Afficher '+D.sections[k]+'" aria-pressed="'+!prefs.hidden.includes(k)+'">'+(prefs.hidden.includes(k)?'Masqué':'Visible')+'</button>'+[-1,1].map(step=>'<button data-move="'+i+'" data-step="'+step+'" aria-label="'+(step===1?'Descendre ':'Monter ')+D.sections[k]+'" '+(!prefs.order[i+step]?'disabled':'')+'>'+(step===1?'↓':'↑')+'</button>').join('')+'</div>').join('')+'<button data-default>Ordre initial</button> <button class="primary" data-dismiss>Terminé</button>');
 }
 function rewards(kind,filter='all',limit=25){
  const group=ledger.groups[kind],ready=group.filter(x=>x.done).reduce((n,x)=>n+x.amount,0);
  const list=group.filter(x=>filter==='all'||x.done===(filter==='ready'));
+ if(filter==='owned'){
+  const pool=teamOwnedCards(),model=window.DokkanTacticsModel;
+  for(let i=list.length-1;i>=0;i--){
+   const {e,m}=list[i],stage=model.level(e,m);
+   if(!stage||model.assess(pool,EM.combine(e,stage.id,[m.id]))!=='possible')list.splice(i,1);
+  }
+  list.sort((a,b)=>b.amount-a.amount||a.expires-b.expires);
+ }
+ if(filter==='max')list.sort((a,b)=>b.amount-a.amount||a.expires-b.expires);
+ if(filter==='soon'){
+  for(let i=list.length-1;i>=0;i--)if(!Number.isFinite(list[i].expires))list.splice(i,1);
+  list.sort((a,b)=>a.expires-b.expires||b.amount-a.amount);
+ }
+ if(filter.startsWith('level-')){
+  const level=filter.slice(6);
+  for(let i=list.length-1;i>=0;i--)if(window.DokkanTacticsModel.level(list[i].e,list[i].m)?.difficulty!==level)list.splice(i,1);
+  list.sort((a,b)=>b.amount-a.amount||a.expires-b.expires);
+ }
  const tabs=[['all','Tout'],['play','À jouer'],['ready','À récupérer']];
+ if(kind==='stones')tabs.push(['max','Maximiser mes DS'],['owned','Quotas de ma Box'],['soon','Fin proche']);
+ const difficulties=kind==='stones'?[...new Set(group.filter(x=>!x.done).map(x=>window.DokkanTacticsModel?.level(x.e,x.m)?.difficulty).filter(Boolean))].sort():[];
+ const levels=difficulties.length?'<details '+(filter.startsWith('level-')?'open':'')+'><summary>Difficulté du niveau</summary><div class="dash-filters">'+difficulties.map(l=>'<button data-loot="stones" data-filter="level-'+esc(l)+'" aria-pressed="'+(filter==='level-'+l)+'">'+esc(l)+'</button>').join('')+'</div></details>':'';
  const top=dialog.scrollTop;
  popup(labels[kind],' <p>'+fmt(ledger.totals[kind]-ready)+' à gagner · '+fmt(ready)+' à récupérer</p><small>Estimation selon tes validations. Une mission liée à plusieurs événements compte une seule fois. Vérifie les conditions en jeu.</small><div class="dash-filters">'+tabs.map(([id,title])=>'<button aria-pressed="'+(filter===id)+'" data-loot="'+kind+'" data-filter="'+id+'">'+title+'</button>').join('')+'</div>'+
+ levels+(filter==='owned'?'<small>Filtre indicatif sur les quotas des niveaux identifiés. Leader et conditions de combat à vérifier.</small>':'')+(kind==='stones'?'<p>'+fmt(list.reduce((n,x)=>n+x.amount,0))+' DS dans cette sélection</p>':'')+
  (list.slice(0,limit).map(x=>'<button class="dash-line" '+missionAttrs(x)+'><span><small>'+esc(x.e.name)+'</small><b>'+esc(x.m.title)+'</b><small>'+esc([x.done?'Réussie':'À jouer',until(x.expires),eventRewardText(x.m)].filter(Boolean).join(' · '))+'</small></span><strong>×'+fmt(x.amount)+'</strong></button>').join('')||'<p>Aucune récompense dans cette sélection.</p>')+
- (limit<list.length?'<button data-loot="'+kind+'" data-filter="'+filter+'" data-limit="'+(limit+25)+'">Voir la suite ('+(list.length-limit)+')</button>':''));
+ (limit<list.length?'<button data-loot="'+kind+'" data-filter="'+esc(filter)+'" data-limit="'+(limit+25)+'">Voir la suite ('+(list.length-limit)+')</button>':''));
  if(limit>25)dialog.scrollTop=top;
 }
 function slider(open,state,download){
@@ -87,14 +109,15 @@ function render({host,open,state,saved,pool,suggestions,prefs:comp,missionAction
  const candidates=window.DokkanMyCollection?.gather().filter(x=>x.todo)||[];
  const row=candidates.sort((a,b)=>b.priority-a.priority)[0];
  const task=row?.tasks.find(t=>t.kind==='todo');
- const daily=actions.map(x=>{
+ const recommended=ledger&&pool.length>=6&&!prefs.hidden.includes('today')?window.DokkanTactics?.today(ledger.rows,state)||'':'';
+ const daily=recommended+actions.map(x=>{
   return '<button class="dash-line" '+missionAttrs(x)+'><span class="dash-symbol">'+icon(x.done?'check':'fight')+'</span><span><small>'+esc([x.reason,until(x.expires)].filter(Boolean).join(' · '))+'</small><b>'+esc(x.e.name)+'</b><em>'+esc(x.m.title)+'</em></span>'+(x.stones?'<strong>+'+x.stones+' DS</strong>':icon('next'))+'</button>';
  }).join('')+(task?'<button class="dash-line" data-mc-profile="'+esc(row.id)+'">'+teamImage(row.card)+'<span><small>Ma collection</small><b>'+esc(row.card.name)+'</b><em>'+esc(task.label)+'</em></span>'+icon('next')+'</button>':'');
- parts.today='<section><div class="dash-heading"><h2>Que faire aujourd’hui ?</h2><button data-open-view="events">Tout voir</button></div><div class="day-list">'+(daily||'<button data-open-view="events">Explorer les événements</button>')+'</div></section>';
- parts.newCards=download?'<section><div class="dash-heading"><h2>Dernières cartes</h2><button data-pilot="updates" data-news>'+(fresh?'Nouveau · ':'')+date(download.verifiedAt)+' ↗</button></div><div class="dash-strip">'+news.map(c=>'<button data-c-card="'+esc(c.id)+'" data-news>'+teamImage(c)+'<small>'+esc(c.name)+'</small></button>').join('')+'</div></section>':'';
+ parts.today='<section><div class="dash-heading"><h2>Que faire aujourd’hui ?</h2><button data-open-view="events">Tout voir</button></div><button data-tac-gains="box">Mes éveils prioritaires</button><div class="day-list">'+(daily||'<button data-open-view="events">Explorer les événements</button>')+'</div></section>';
+ parts.newCards=download?'<section><div class="dash-heading"><h2>Dernières cartes</h2><button data-pilot="updates" data-news>'+(fresh?'Nouveau · ':'')+date(download.verifiedAt)+' ↗</button></div><button data-tac-gains="news">Impact sur ma Box</button><div class="dash-strip">'+news.map(c=>'<button data-c-card="'+esc(c.id)+'" data-news>'+teamImage(c)+'<small>'+esc(c.name)+'</small></button>').join('')+'</div></section>':'';
  const pins=saved.filter(s=>comp.pins.includes(s.id)).map(s=>'<button data-c-load-team="'+esc(s.id)+'">'+esc(s.name)+'</button>').join('')+open.filter(e=>eventSettings.favorites.includes(e.id)).map(e=>'<button data-c-event="'+esc(e.id)+'">★ '+esc(e.name)+'</button>').join('');
  parts.shortcuts='<section id="wbHome"><h2>Accès rapides</h2><div class="session-actions">'+trigger('fight',missionAction,'Réussir une mission')+trigger('cards','data-c-tool="plan"','Préparer mes cartes')+trigger('team',combatAction,'Suivi du combat')+'</div><div class="wb-mode-cards">'+['classic','frontier','battlefield'].map((id,i)=>'<button data-wb-resume="'+id+'">'+['Équipe','Frontier','Battlefield'][i]+'</button>').join('')+'</div><div class="dash-pins">'+pins+'</div></section>';
- host.innerHTML='<div class="dashboard session-home"><div class="dash-heading"><div><small class="dash-date">'+new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Paris'})+'</small><h1>Aujourd’hui</h1></div><button data-arrange aria-label="Personnaliser mon accueil">'+icon('tune')+'</button></div>'+prefs.order.map(k=>parts[k]).join('')+
+ host.innerHTML='<div class="dashboard session-home"><div class="dash-heading"><div><small class="dash-date">'+new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Paris'})+'</small><h1>Aujourd’hui</h1></div><button data-arrange aria-label="Personnaliser mon accueil">'+icon('tune')+'</button></div>'+prefs.order.filter(k=>!prefs.hidden.includes(k)).map(k=>parts[k]).join('')+
  '<details class="dash-summary"><summary>Ma progression et mes données</summary><p>'+pool.length+' cartes · '+saved.length+' équipes · '+victories+' victoires dans le carnet</p><p>Dernier export préparé · '+(comp.lastExport?date(comp.lastExport):'aucun')+'</p><div class="dash-pins"><button data-c-tool="backup">Sauvegarder</button><button data-c-tool="journal">Carnet</button><button data-c-tool="freshness">Version et données</button><button data-pilot="guide">Copilote</button><button data-c-tool="f2p">Farm F2P</button><button data-pilot="performance">Stockage et réglages</button></div></details></div>';
  bindSlider(host);
 }
@@ -134,6 +157,7 @@ document.addEventListener('pointerup',e=>{
  if(i>=0&&next){openCard('CATALOG-'+next);t.sheet.scrollTop=0;}
 });
 function strategy(team,e,friend,mission,floaters){
+ if(window.DokkanTacticsModel)floaters=window.DokkanTacticsModel.rotationOrder(team,friend,e.rotations);
  const tile=(c,label)=>'<div>'+teamImage(c)+'<small>'+esc(label)+(c._friend?' · Ami':'')+'</small></div>';
  const lanes=e.rotations.map((r,i)=>'<section><b>Duo '+(i+1)+'</b><div>'+tile(r.a,'1')+tile(r.b,'2')+'</div><small>'+r.links.length+' liens communs</small></section>').join('');
  const count=e.cover.filter(x=>x.covered).length;
@@ -169,7 +193,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(suppress===b){e.preventDefault();e.stopImmediatePropagation();suppress=null;return;}
  const d=b.dataset;
- if(dialog.contains(b)&&d.move===undefined&&!d.loot&&d.default===undefined)dialog.close();
+ if(dialog.contains(b)&&d.move===undefined&&!d.hide&&!d.loot&&d.default===undefined)dialog.close();
  if(d.dashRetry!==undefined)ensureEvents();
  if(d.slide!==undefined){
   const rail=document.querySelector('.slides');
@@ -177,19 +201,20 @@ document.addEventListener('click',e=>{
  }
  if(d.news!==undefined){prefs.seen=window.DokkanDownload?.data?.id;save();}
  if(d.arrange!==undefined)arrange();
- if(d.default!==undefined||d.move!==undefined){
-  if(d.default!==undefined)prefs.order=D.order();
+ if(d.default!==undefined||d.move!==undefined||d.hide){
+  if(d.default!==undefined){prefs.order=D.order();prefs.hidden=[];}
+  else if(d.hide)prefs.hidden=prefs.hidden.includes(d.hide)?prefs.hidden.filter(k=>k!==d.hide):prefs.hidden.concat(d.hide);
   else{
    const i=Number(d.move),j=i+Number(d.step);
    [prefs.order[i],prefs.order[j]]=[prefs.order[j],prefs.order[i]];
   }
-  save();arrange();
+  save();window.DokkanCompanion.renderHome();arrange();
  }
  if(d.loot&&ledger)rewards(d.loot,d.filter||'all',Number(d.limit)||25);
  if(d.album){prefs.album=d.album;layout();save();}
  if(d.strategy!==undefined){
   const plan=document.querySelector('#lockerPlan');
-  popup('Rotations de combat',plan.querySelector('.dash-lanes').outerHTML+plan.querySelector('.dash-float').outerHTML+'<p>Alterne les deux duos. Adapte les positions aux attaques du boss.</p><div class="dash-pins"><button class="primary" data-pilot="combat">Suivre les tours et les SP</button><button data-fight-result>Noter le résultat</button></div>');
+  popup('Rotations de combat',plan.querySelector('.dash-lanes').outerHTML+plan.querySelector('.dash-float').outerHTML+(window.DokkanTactics?.turns()||'<p>Alterne les deux duos. Adapte les positions aux attaques du boss.</p>')+'<div class="dash-pins"><button class="primary" data-pilot="combat">Suivre les tours et les SP</button><button data-fight-result>Noter le résultat</button></div>');
  }
 },true);
 layout();

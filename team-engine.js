@@ -328,31 +328,100 @@ function evaluate(team,leader,friend,mission,known,context={}){context=battleCon
  const anchors=profiles.filter(p=>p.slot1>=32).length;if(team.length===6&&anchors<2)score-=(2-anchors)*35;score+=team.reduce((n,c)=>n+preparationScore(c,context),0);score-=check.deficit*600;check.rows.filter(x=>x.r.kind==='excludeRarity'&&!x.ok).forEach(()=>score-=2000);return {score,check,profiles,cover,friendCover,rotations:rot,synergy:syn,bossFits};}
 function mandatoryRules(mission={}){return (mission.requirements||[]).filter(r=>['category','class','type'].includes(r.kind)&&(r.includeFriend?r.count>=7:r.count>=6));}
 function mandatoryMember(c,mission={}){return mandatoryRules(mission).every(r=>constraints([c],{requirements:[{...r,count:1,includeFriend:false}]}).rows[0]?.ok);}
+// Index the selectors once. Avoid storing a coverage object for every pair in a full catalogue.
 function leaderCandidates(pool,{known=[],context={},locked=[],mission={},friend=null,excluded=[]}={}){
- const blocked=new Set(excluded.map(String)),allowed=pool.map(c=>combatCard(c,context)).filter(c=>!blocked.has(identity(c))&&mandatoryMember(c,mission)&&inCategory(c,context.leadCategory)&&!(mission.requirements||[]).some(r=>r.kind==='excludeRarity'&&c.rarity===r.value));
- let leaders=allowed.filter(c=>c.leader&&coverage(c,c,known).covered).map(c=>{const cov=coverage(c,c,known),p=passive(c,[c],context);return {c,kit:c,quality:cov.hp+cov.atk+cov.def+p.defense*.4+p.offense*.2};}).sort((a,b)=>b.quality-a.quality);
- const categoryRestricted=!!context.leadCategory||mandatoryRules(mission).some(r=>r.kind==='category');
- // Evaluate coverage for every eligible leader, including cross-category leaders.
- return leaders.map(x=>{
-  const f=context.friend==='mirror'?x.kit:combatCard(friend,context);
-  const members=allowed.map(c=>({c,cov:coverage(x.kit,c,known),fc:f?coverage(f,c,known):null})).filter(y=>y.cov.covered&&(!y.fc||y.fc.covered));
-  const bonus=y=>y.cov.hp+y.cov.atk+y.cov.def+(y.fc?y.fc.hp+y.fc.atk+y.fc.def:0);
-  const own=members.find(y=>identity(y.c)===identity(x.c)),partners=members.filter(y=>identity(y.c)!==identity(x.c)).sort((a,b)=>bonus(b)-bonus(a)).slice(0,5);
-  const mean=own?(bonus(own)+partners.reduce((n,y)=>n+bonus(y),0))/6:0;
-  const ownCov=coverage(x.kit,x.kit,known),kitQuality=x.quality-ownCov.hp-ownCov.atk-ownCov.def;
-  return {...x,count:members.length,quality:mean+kitQuality*.1,bonusMean:mean,compatible:new Set(members.map(y=>identity(y.c)))};
- }).filter(x=>x.compatible.has(identity(x.c))&&x.count>=6&&locked.every(c=>x.compatible.has(identity(c)))).sort((a,b)=>(b.quality+Math.min(100,b.count)*.1)-(a.quality+Math.min(100,a.count)*.1)).map(({compatible,...x})=>x);
+ const blocked=new Set(excluded.map(String)),seen=new Set(),allowed=[];
+ const index=new Map(),ratings=new Map(),required=mandatoryRules(mission);
+ context=battleContext(context,mission);
+ const fixedFriend=context.friend==='mirror'?null:combatCard(friend,context);
+ for(const raw of pool){
+  const c=combatCard(raw,context),id=identity(c);
+  if(seen.has(id)||blocked.has(id)||blocked.has(instance(c))||!mandatoryMember(c,mission)||!inCategory(c,context.leadCategory)||
+     (mission.requirements||[]).some(r=>r.kind==='excludeRarity'&&c.rarity===r.value)||fixedFriend&&!coverage(fixedFriend,c,known).covered)continue;
+  seen.add(id);allowed.push(c);
+  for(const k of [...cats(c)].map(k=>'c'+k).concat('t'+type(c.type),'s'+className(c.class))){
+   if(!index.has(k))index.set(k,[]);index.get(k).push(c);
+  }
+  const p=passive(c,[c],context);
+  ratings.set(c,p.defense*(context.combat==='survival'?1.7:1)+p.offense*(context.combat==='short'?1.7:1)+p.utility+bossFit(c,p,context).score+preparationScore(c,context));
+ }
+ const ids=new Set(locked.map(identity)),leaders=[];
+ if(allowed.length<6||[...ids].some(id=>!seen.has(id)))return [];
+ const partial=(mission.requirements||[]).filter(r=>!required.includes(r)&&['category','type','class','card','types'].includes(r.kind));
+ const matchesQuota=partial.map(r=>new Set(allowed.filter(c=>constraints([c],{requirements:[{...r,count:1}]}).rows[0].ok)));
+ for(const c of allowed){
+  if(!c.leader||ids.size===6&&!ids.has(identity(c)))continue;
+  const rules=leaderRules(c,known).clauses.filter(r=>r.known&&r.kind!=='bonus');
+  const members=new Map();
+  for(const r of rules){
+   const group=r.categories.length?r.categories.map(k=>'c'+canonical(k)):r.types.length?r.types.map(k=>'t'+k):r.classes.length?r.classes.map(k=>'s'+k):null;
+   const lists=group?group.map(k=>index.get(k)||[]):r.all?[allowed]:[];
+   for(const list of lists)for(const card of list){
+    if(!r.categories.length&&r.types.length&&r.classes.length&&!r.classes.includes(className(card.class)))continue;
+    const value=(r.hp||0)+(r.atk||0)+(r.def||0);
+    if(!members.has(card)||members.get(card)<value)members.set(card,value);
+   }
+  }
+  if(!members.has(c)||members.size<6)continue;
+  const f=context.friend==='mirror'?c:fixedFriend;
+  if(partial.some((r,i)=>{
+   const qualifying=[...matchesQuota[i]].filter(x=>members.has(x));
+   if(r.includeFriend&&f&&constraints([f],{requirements:[{...r,count:1}]}).rows[0].ok)qualifying.push(f);
+   return (r.kind==='types'?new Set(qualifying.map(x=>type(x.type))).size:qualifying.length)<(r.count||(r.kind==='types'?5:1));
+  }))continue;
+  const forced=[],rest=[],hasBonus=leaderRules(c,known).clauses.some(r=>r.known&&r.kind==='bonus');
+  for(const [card,base] of members){
+   const sum=x=>x.hp+x.atk+x.def;
+   const bonus=hasBonus?sum(calculateCoverage(c,card,known)):base;
+   const total=bonus+(f===c?bonus:f?sum(coverage(f,card,known)):0);
+   (card===c||ids.has(identity(card))?forced:rest).push({card,total,strength:ratings.get(card)+total/12});
+  }
+  if(forced.length!==ids.size+Number(!ids.has(identity(c))))continue;
+  rest.sort((a,b)=>b.strength-a.strength||b.total-a.total);
+  const six=forced.concat(rest.slice(0,6-forced.length));
+  const mean=six.reduce((n,x)=>n+x.total,0)/6;
+  const quality=mean+six.reduce((n,x)=>n+ratings.get(x.card),0)*.55;
+  leaders.push({c,kit:c,count:members.size,quality,bonusMean:mean});
+ }
+ return leaders.sort((a,b)=>b.quality-a.quality||b.bonusMean-a.bonusMean||b.count-a.count);
 }
-function build(pool,leader,{friend=null,mission={},known=[],context={},locked=[],excluded=[],seed=[]}={}){context=battleContext(context,mission);pool=pool.map(c=>combatCard(c,context));leader=combatCard(leader,context);friend=combatCard(friend,context);locked=locked.map(c=>combatCard(c,context));const owned=new Set(pool.map(identity));if(!leader||!owned.has(identity(leader))||locked.some(c=>!owned.has(identity(c))))return {team:[],error:context.pool==='catalog'?'Leader ou carte imposée indisponible dans le catalogue autorisé.':'Leader ou carte imposée non confirmé dans la Box.'};let start=[leader,...locked.filter(x=>identity(x)!==identity(leader))];start=start.filter((x,i,a)=>a.findIndex(y=>identity(y)===identity(x))===i);if(start.length>6)return {team:start,error:'Plus de six cartes imposées.'};if(start.some(c=>!coverage(leader,c,known).covered||(friend&&!coverage(friend,c,known).covered)))return {team:start,error:'Une carte imposée est hors aptitude de ton leader ou du leader ami, ou sa couverture est inconnue.'};if(start.some(c=>!inCategory(c,context.leadCategory)))return {team:start,error:"Le leader ou une carte gardée n’appartient pas à la catégorie choisie. Change de catégorie ou retire le verrou de cette carte."};if(start.some(c=>!mandatoryMember(c,mission)))return {team:start,error:'Le leader ou une carte gardée ne remplit pas toutes les catégories imposées aux six membres. Change de leader ou enlève ce verrou pour combiner ces missions.'};const excludedIds=new Set(excluded.map(String));const eligible=pool.filter(c=>mandatoryMember(c,mission)&&inCategory(c,context.leadCategory)&&!excludedIds.has(identity(c))&&!start.some(x=>identity(x)===identity(c))&&coverage(leader,c,known).covered&&(!friend||coverage(friend,c,known).covered)&&!(mission.requirements||[]).some(r=>r.kind==='excludeRarity'&&c.rarity===r.value));const searchContext={...context,quick:true};const scoreCache=new Map(),teamKey=t=>t.map(identity).sort().join('|'),scoreTeam=t=>{const k=teamKey(t);if(!scoreCache.has(k))scoreCache.set(k,evaluate(t,leader,friend,mission,known,searchContext).score);return scoreCache.get(k);};const rankCache=new Map(),rank=c=>{if(!rankCache.has(c))rankCache.set(c,scoreTeam([...start,c]));return rankCache.get(c);};let candidates=eligible.map(c=>({c,s:rank(c)})).sort((a,b)=>b.s-a.s).slice(0,context.searchMode==='fast'?20:36).map(x=>x.c);
+function build(pool,leader,{friend=null,mission={},known=[],context={},locked=[],excluded=[],seed=[]}={}){context=battleContext(context,mission);pool=pool.map(c=>combatCard(c,context));leader=combatCard(leader,context);friend=combatCard(friend,context);locked=locked.map(c=>combatCard(c,context));const owned=new Set(pool.map(identity));if(!leader||!owned.has(identity(leader))||locked.some(c=>!owned.has(identity(c))))return {team:[],error:context.pool==='catalog'?'Leader ou carte imposée indisponible dans le catalogue autorisé.':'Leader ou carte imposée non confirmé dans la Box.'};let start=[leader,...locked.filter(x=>identity(x)!==identity(leader))];start=start.filter((x,i,a)=>a.findIndex(y=>identity(y)===identity(x))===i);if(start.length>6)return {team:start,error:'Plus de six cartes imposées.'};if(start.some(c=>!coverage(leader,c,known).covered||(friend&&!coverage(friend,c,known).covered)))return {team:start,error:'Une carte imposée est hors aptitude de ton leader ou du leader ami, ou sa couverture est inconnue.'};if(start.some(c=>!inCategory(c,context.leadCategory)))return {team:start,error:"Le leader ou une carte gardée n’appartient pas à la catégorie choisie. Change de catégorie ou retire le verrou de cette carte."};if(start.some(c=>!mandatoryMember(c,mission)))return {team:start,error:'Le leader ou une carte gardée ne remplit pas toutes les catégories imposées aux six membres. Change de leader ou enlève ce verrou pour combiner ces missions.'};const excludedIds=new Set(excluded.map(String));const eligible=pool.filter(c=>mandatoryMember(c,mission)&&inCategory(c,context.leadCategory)&&!excludedIds.has(identity(c))&&!start.some(x=>identity(x)===identity(c))&&coverage(leader,c,known).covered&&(!friend||coverage(friend,c,known).covered)&&!(mission.requirements||[]).some(r=>r.kind==='excludeRarity'&&c.rarity===r.value));const compact=context.compactSearch,searchContext={...context,quick:true};
+ // Screen cards cheaply. The final six still receive the complete passive, boss, and rotation evaluation.
+ const individual=c=>{
+  const p=passive(c,[...start,c],context),v=coverage(leader,c,known),f=friend?coverage(friend,c,known):null;
+  return p.defense*(context.combat==='survival'?1.7:1)+p.offense*(context.combat==='short'?1.7:1)+p.utility+
+   bossFit(c,p,context).score+preparationScore(c,context)+(v.hp+v.atk+v.def+(f?f.hp+f.atk+f.def:0))/12+
+   start.reduce((n,a)=>n+links(a,c).length*(context.combat==='links'?7:3),0);
+ };
+ const scoreCache=new Map(),teamKey=t=>t.map(identity).sort().join('|'),scoreTeam=t=>{const k=teamKey(t);if(!scoreCache.has(k))scoreCache.set(k,evaluate(t,leader,friend,mission,known,searchContext).score);return scoreCache.get(k);};const rankCache=new Map(),rank=c=>{if(!rankCache.has(c))rankCache.set(c,compact?individual(c):scoreTeam([...start,c]));return rankCache.get(c);};let candidates=eligible.map(c=>({c,s:rank(c)})).sort((a,b)=>b.s-a.s).slice(0,compact?12:context.searchMode==='fast'?20:36).map(x=>x.c);
  // Retain multi-category members even when their individual kit ranks lower.
  const quotaRules=(mission.requirements||[]).filter(r=>r.kind==='category'),overlap=c=>quotaRules.filter(r=>inCategory(c,r.value)).length;
  if(quotaRules.length>1)for(const c of eligible.filter(c=>overlap(c)>1).sort((a,b)=>overlap(b)-overlap(a)||rank(b)-rank(a)).slice(0,18))if(!candidates.includes(c))candidates.push(c);
  // Link partners and condition enablers must survive individual power ranking.
- for(const anchor of start){for(const c of eligible.slice().sort((a,b)=>links(anchor,b).length-links(anchor,a).length).slice(0,10))if(!candidates.includes(c))candidates.push(c);}
- for(const anchor of [...start,...candidates.slice(0,8)])for(const c of eligible){if(candidates.includes(c))continue;const before=interactionRows(anchor,start),after=interactionRows(anchor,[...start,c]);if(after.some((x,i)=>x.count>before[i].count)){candidates.push(c);if(candidates.length>=56)break;}}
+ if(!compact)for(const anchor of start){for(const c of eligible.slice().sort((a,b)=>links(anchor,b).length-links(anchor,a).length).slice(0,10))if(!candidates.includes(c))candidates.push(c);}
+ if(!compact)for(const anchor of [...start,...candidates.slice(0,8)])for(const c of eligible){if(candidates.includes(c))continue;const before=interactionRows(anchor,start),after=interactionRows(anchor,[...start,c]);if(after.some((x,i)=>x.count>before[i].count)){candidates.push(c);if(candidates.length>=56)break;}}
  // Retain candidates that satisfy every quota, even when their kit ranks lower.
+ if(compact&&(mission.requirements||[]).some(r=>r.kind==='cost'))for(const c of eligible.filter(c=>Number(c.cost)>0).sort((a,b)=>a.cost-b.cost).slice(0,6))if(!candidates.includes(c))candidates.push(c);
  for(const r of mission.requirements||[]){if(r.kind==='types'){for(const t of TYPES){const c=eligible.filter(c=>type(c.type)===t).sort((a,b)=>rank(b)-rank(a))[0];if(c&&!candidates.includes(c))candidates.push(c);}}else{const matchesR=eligible.filter(c=>constraints([c],{requirements:[{...r,count:1}]}).rows[0]?.ok).sort((a,b)=>rank(b)-rank(a)).slice(0,r.count||1);for(const c of matchesR)if(!candidates.includes(c))candidates.push(c);}}
- const seedCards=seed.map(c=>pool.find(x=>identity(x)===identity(c))).filter(c=>c&&eligible.includes(c));const initial=[...start,...seedCards.filter((c,i,a)=>a.indexOf(c)===i)].slice(0,6);let beam=[initial];while(beam[0]?.length<6){const next=new Map();for(const team of beam)for(const c of candidates){if(team.some(x=>identity(x)===identity(c)))continue;const t=[...team,c],key=t.map(identity).sort().join('|');if(!next.has(key))next.set(key,{team:t,score:scoreTeam(t)});}if(!next.size)break;beam=[...next.values()].sort((a,b)=>b.score-a.score).slice(0,context.searchMode==='fast'?6:24).map(x=>x.team);}// Rerank the complete beam with actual disjoint rotations, then refine one member at a time.
+ const pairValues=new Map();
+ function screenScore(t){
+  let score=-constraints(t,mission,friend).deficit*10000;
+  for(let i=0;i<t.length;i++){
+   const c=t[i];
+   if(!start.includes(c))score+=rank(c);
+   for(let j=0;j<i;j++){
+    const key=teamKey([c,t[j]]);
+    if(!pairValues.has(key))pairValues.set(key,links(c,t[j]).length*(context.combat==='links'?7:2));
+    score+=pairValues.get(key);
+   }
+  }
+  return score;
+ }
+ const seedCards=seed.map(c=>pool.find(x=>identity(x)===identity(c))).filter(c=>c&&eligible.includes(c));const initial=[...start,...seedCards.filter((c,i,a)=>a.indexOf(c)===i)].slice(0,6);let beam=[initial];while(beam[0]?.length<6){const next=new Map();for(const team of beam)for(const c of candidates){if(team.some(x=>identity(x)===identity(c)))continue;const t=[...team,c],key=t.map(identity).sort().join('|');if(!next.has(key))next.set(key,{team:t,score:compact?screenScore(t):scoreTeam(t)});}if(!next.size)break;beam=[...next.values()].sort((a,b)=>b.score-a.score).slice(0,compact?4:context.searchMode==='fast'?6:24).map(x=>x.team);}// Rerank the complete beam with actual disjoint rotations, then refine one member at a time.
+ if(compact){
+  const team=beam[0]||start;
+  return {team,...evaluate(team,leader,friend,mission,known,context),alternatives:[team],approximate:true};
+ }
  const fullCache=new Map(),fullScore=t=>{const k=teamKey(t);if(!fullCache.has(k))fullCache.set(k,evaluate(t,leader,friend,mission,known,context).score);return fullCache.get(k);};
  let finalists=beam.slice(0,context.searchMode==='fast'?3:8).map(team=>({team,score:fullScore(team)})).sort((a,b)=>b.score-a.score),team=finalists[0]?.team||start;
  const fixed=new Set(start.map(identity));for(let round=0;round<(context.searchMode==='fast'?0:2);round++){const proposals=new Map();for(let i=0;i<team.length;i++){if(fixed.has(identity(team[i])))continue;for(const c of candidates){if(team.some(x=>identity(x)===identity(c)))continue;const t=team.map((x,j)=>j===i?c:x);proposals.set(teamKey(t),{team:t,score:scoreTeam(t)});}}let best=fullScore(team),replacement=null;for(const p of [...proposals.values()].sort((a,b)=>b.score-a.score).slice(0,8)){const score=fullScore(p.team);if(score>best+.01){best=score;replacement=p.team;}}if(!replacement)break;team=replacement;}
@@ -381,12 +450,13 @@ function replace(pool,team,target,leader,{friend=null,mission={},known=[],contex
   proposals.push({team:next,score:evaluate(next,leader,friend,mission,known,{...context,quick:true}).score});
  }
  if(!proposals.length)return fail('Aucune autre carte compatible trouvée avec les cinq cartes conservées et les contraintes actuelles.');
- let best;
+ let best;const choices=[];
  for(const p of proposals.sort((a,b)=>b.score-a.score).slice(0,context.searchMode==='deep'?24:12)){
   const result={team:p.team,...evaluate(p.team,leader,friend,mission,known,{...context,quick:false})};
+  if(result.check.ok)choices.push({card:p.team[index],score:result.score});
   if(result.check.ok&&(!best||result.score>best.score))best=result;
  }
- return best?{...best,approximate:true,replacementTarget:String(target),candidatesConsidered:proposals.length}:fail('Aucun remplacement valide trouvé.');
+ return best?{...best,choices:choices.sort((a,b)=>b.score-a.score).slice(0,5),approximate:true,replacementTarget:String(target),candidatesConsidered:proposals.length}:fail('Aucun remplacement valide trouvé.');
 }
 const API={preparationScore,supportScore,supportMatches,positionSlots,placementProfile,combatProfile,temporalKit,encounterFit,mandatoryMember,leaderCandidates,bossTips,bossAnalysis,bossFit,battleContext,combatCard,norm,canonical,type,identity,interactionRows,supports,synergy,links,leaderRules,leaderCategories,inCategory,coverage,passive,constraints,rotations,evaluate,build,replace};if(typeof module!=='undefined')module.exports=API;root.DokkanTeamEngine=API;
 })(typeof window!=='undefined'?window:globalThis);

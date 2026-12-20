@@ -1,7 +1,7 @@
 /* Applying an update is explicit while DokkanOS is open. */
 (function(){
 'use strict';
-const version='3.1.1';
+const version='3.2.0';
 let registration, latest='', message='', checking=false, applying=false;
 
 function render(){

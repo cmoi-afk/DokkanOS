@@ -66,6 +66,7 @@ function quickCombat(combat,team,friend){
   return `<article>${teamImage(card)}<b>${esc(card.name)}${i===team.length?' (ami)':''}</b>
   <div><button data-fight-sp="normal" data-slot="${i}" data-delta="1">+1 SP</button><span>${row.normal}</span></div>
   <div><button data-fight-sp="ultimate" data-slot="${i}" data-delta="1">+1 SP ultime</button><span>${row.ultimate}</span></div>
+  ${window.DokkanTactics?.inBattle(card,i,row,roster)||''}
   <details><summary>Corriger</summary><button data-fight-sp="normal" data-slot="${i}" data-delta="-1">−1 SP</button><button data-fight-sp="ultimate" data-slot="${i}" data-delta="-1">−1 ultime</button></details>
   </article>`;
  }).join('')}</div></section>`;
@@ -122,6 +123,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest?.('button')
   const row=s.sp[key]||{normal:0,ultimate:0};row[d.fightSp]=Math.max(0,Math.min(999,row[d.fightSp]+Number(d.delta)));s.sp[key]=row;save();
   const selector=`[data-fight-sp="${d.fightSp}"][data-slot="${d.slot}"][data-delta="1"]`;
   const value=document.querySelector(selector)?.nextElementSibling;if(value)value.textContent=row[d.fightSp];
+  const total=document.querySelector('[data-tac-total="'+d.slot+'"]');if(total)total.textContent=(row.normal||0)+(row.ultimate||0);
   if(!document.querySelector('[data-progress-undo]'))document.querySelector('[data-progress-reset]')?.insertAdjacentHTML('afterend','<button data-progress-undo>Annuler la dernière saisie</button>');
  }
  if(d.progressCount){const s=combatState(),c=M.counters(s.counts[d.progressCard]);c[d.progressCount]=Math.max(0,Math.min(d.progressCount==='appearances'?99:999,c[d.progressCount]+Number(d.progressDelta)));s.counts[d.progressCard]=c;save();draw();}if(d.progressTurn){const s=combatState();s.turn=Math.max(1,Math.min(99,(s.turn||1)+Number(d.progressTurn)));save();draw();}if(d.progressReset!==undefined){

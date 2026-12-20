@@ -68,6 +68,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   assert(await page.locator('.tac-live[open]').evaluate(el=>el.clientWidth>document.querySelector('.fight-sp-grid').clientWidth*.8));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);assert.equal(await saved(),before);
+  // A partial load must not add a fictitious drop in mission counts.
+  const history=await page.evaluate(()=>JSON.stringify(DokkanProgress.state.dataHistory));
+  assert.notEqual(history,'[]');
+  await page.route('**/events.json',route=>route.abort());
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>teamEvents.coverage?.error&&CATALOG.cards.length>100);
+  assert.equal(await page.evaluate(()=>JSON.stringify(DokkanProgress.state.dataHistory)),history);
+  assert.deepEqual(errors,[]);
   console.log('Mobile 3.2 · preferences, DS, Box, missions, styles, rotations, replacement, SP and untouched progress OK');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

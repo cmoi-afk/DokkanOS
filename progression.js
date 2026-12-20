@@ -86,12 +86,19 @@ function loadSnapshot(s){cancelTeamJob();rememberTeam();const pool=new Map(teamP
 function addGoal(title,steps){if(state.goals.length>=100)throw Error('100 objectifs maximum.');if(!steps.length)throw Error('Ajoute au moins une étape.');state.goals.push({id:crypto.randomUUID(),title:title.trim().slice(0,120),steps:steps.slice(0,30).map(label=>({label:String(label).slice(0,300),done:false}))});save();draw();}
 async function loadData(refresh=false){try{const r=await fetch('progress-data.json'+(refresh?'?check='+Date.now():''),{cache:refresh?'reload':'default'});if(!r.ok)throw Error();data=await r.json();
  const events=typeof ensureEvents==='function'?await ensureEvents():null;
- if(events&&!events.preview){
-  const visible=events.events.filter(event=>!event.hidden);
-  data.eventCount=visible.length;
-  data.missionCount=window.DokkanEventModel.missionSummary(visible,{}).total;
-  data.eventsVerified=events.verifiedAt;
+ // During a cache update the full events file may still be downloading.
+ // Never log the smaller preview totals as a new data download.
+ if(!events||events.preview){
+  const previous=state.dataHistory.at(-1);
+  if(previous){data.eventCount=previous.events;data.missionCount=previous.missions;}
+  if(document.body.dataset.view==='copilot')draw();
+  if(refresh)message('Événements indisponibles. Historique conservé.');
+  return;
  }
+ const visible=events.events.filter(event=>!event.hidden);
+ data.eventCount=visible.length;
+ data.missionCount=window.DokkanEventModel.missionSummary(visible,{}).total;
+ data.eventsVerified=events.verifiedAt;
  const sig=JSON.stringify([data.fingerprint||data.cardsGenerated,data.eventsVerified,data.eventCount,data.missionCount]),prev=state.dataHistory.at(-1);if(prev?.signature!==sig){const old=state.dataCards||{};state.dataHistory.push({date:new Date().toLocaleString('fr-FR'),signature:sig,baseline:!prev,added:Object.keys(data.cards).filter(k=>!old[k]).length,changed:Object.keys(data.cards).filter(k=>old[k]&&old[k]!==data.cards[k]).length,removed:Object.keys(old).filter(k=>!data.cards[k]).length,events:data.eventCount,missions:data.missionCount,incomplete:data.incomplete.length});state.dataHistory=state.dataHistory.slice(-30);state.dataCards=data.cards;save();}if(document.body.dataset.view==='copilot')draw();if(refresh)message('Vérification terminée. La date de collecte indique si de nouvelles sources ont été publiées.');}catch(e){if(refresh)message('Données indisponibles. Ton suivi local est conservé.');}}
 function combatState(){
  const snapshot=window.DokkanCompanion.snapshot(),sig=M.signature(snapshot);
